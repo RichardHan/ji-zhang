@@ -15,6 +15,7 @@ export interface CatalogModel {
   name: string
   promptPrice: number
   completionPrice: number
+  mayHaveOtherFees: boolean
   isFree: boolean
   isVision: boolean
   contextLength: number
@@ -23,30 +24,36 @@ export interface CatalogModel {
 interface RawModel {
   id?: string
   name?: string
-  pricing?: { prompt?: string; completion?: string }
+  pricing?: Record<string, unknown>
   architecture?: { input_modalities?: string[] }
   context_length?: number
-}
-
-export function isFreePricing(id: string, promptPrice: number, completionPrice: number): boolean {
-  return id.endsWith(':free') || (promptPrice === 0 && completionPrice === 0)
 }
 
 export function parseCatalogModel(raw: RawModel): CatalogModel | null {
   const id = String(raw.id ?? '').trim()
   if (!id) return null
-  function price(value?: string): number {
-    return value != null && String(value).trim() !== '' ? Number(value) : NaN
+  function price(value: unknown): number {
+    if (typeof value === 'number') return value
+    return typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN
   }
-  const prompt = price(raw.pricing?.prompt)
-  const completion = price(raw.pricing?.completion)
+  const pricing = raw.pricing ?? {}
+  const prompt = price(pricing.prompt)
+  const completion = price(pricing.completion)
+  const mayHaveOtherFees = Object.entries(pricing).some(([field, value]) => {
+    if (field === 'prompt' || field === 'completion' || field === 'discount' || value == null) return false
+    // Conditional overrides can add a charge even if the default price is zero.
+    return field === 'overrides' && Array.isArray(value) ? value.length > 0 : price(value) !== 0
+  })
+  const freeVariant = id.endsWith(':free')
+    && (pricing.prompt == null || prompt === 0) && (pricing.completion == null || completion === 0)
   const modalities = (raw.architecture?.input_modalities ?? []).map((m) => String(m).toLowerCase())
   return {
     id,
     name: String(raw.name ?? id).trim() || id,
     promptPrice: prompt,
     completionPrice: completion,
-    isFree: isFreePricing(id, prompt, completion),
+    mayHaveOtherFees,
+    isFree: !mayHaveOtherFees && (freeVariant || (prompt === 0 && completion === 0)),
     isVision: modalities.includes('image'),
     contextLength: Number(raw.context_length) || 0,
   }
@@ -63,7 +70,7 @@ export function formatUsdPerMillion(perToken: number): string {
 
 export function formatModelPrice(model: CatalogModel): string {
   if (model.isFree) return '免費'
-  return `輸入 ${formatUsdPerMillion(model.promptPrice)} / 輸出 ${formatUsdPerMillion(model.completionPrice)}（每百萬 token）`
+  return `輸入 ${formatUsdPerMillion(model.promptPrice)} / 輸出 ${formatUsdPerMillion(model.completionPrice)}（每百萬 token）${model.mayHaveOtherFees ? '；可能另有費用' : ''}`
 }
 
 export function filterCatalog(

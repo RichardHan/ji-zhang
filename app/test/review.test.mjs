@@ -449,11 +449,13 @@ test('lookup limits place geometry, filters free parking and withholds restauran
 })
 
 test('a refreshed or cached model catalog preserves prices and image eligibility', async t => {
-  const { listOpenRouterModels, rankFreeCandidates } = await server.ssrLoadModule('/src/ai/openrouter-models.ts')
+  const { listOpenRouterModels, rankFreeCandidates, formatModelPrice } = await server.ssrLoadModule('/src/ai/openrouter-models.ts')
   const raw = [
     { id: 'vendor/paid', pricing: {prompt: '0.01', completion: '0.02'} },
     { id: 'vendor/unknown', pricing: {} },
     { id: 'vendor/free-vision', pricing: {prompt: '0', completion: '0'}, architecture: {input_modalities: ['text','image']} },
+    { id: 'vendor/image-fee', pricing: {prompt: '0', completion: '0', image: '0.01'}, architecture: {input_modalities: ['text','image']} },
+    { id: 'vendor/request-fee', pricing: {prompt: '0', completion: '0', request: '0.01'} },
     { id: 'vendor/text:free' },
   ]
   let fetches = 0
@@ -464,6 +466,9 @@ test('a refreshed or cached model catalog preserves prices and image eligibility
   assert.deepEqual(cached, fresh)
   assert.deepEqual(rankFreeCandidates(cached,'vision'), ['vendor/free-vision'])
   assert.deepEqual(rankFreeCandidates(cached,'text'), ['vendor/free-vision','vendor/text:free'])
+  for (const id of ['vendor/image-fee', 'vendor/request-fee']) {
+    assert.match(formatModelPrice(cached.find(model => model.id === id)), /另有費用/)
+  }
 })
 
 test('paid fallback uses only zero-price routes and reports the model for entries and monthly reports', async t => {
@@ -488,6 +493,27 @@ test('paid fallback uses only zero-price routes and reports the model for entrie
   await assert.rejects(new OpenRouterProvider({...settings,paidFailureFallbackToFree:false}).parseText('飯'), /rate limit/)
   assert.deepEqual(sent,['vendor/paid','vendor/free','vendor/paid','vendor/free','vendor/paid'])
   await storage.setModelsCache('', 0)
+})
+
+test('manual free or unpriced models keep the zero-price cap without a :free suffix', async t => {
+  await storage.setModelsCache('', 0)
+  t.after(() => storage.setModelsCache('', 0))
+  const sent = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (url.endsWith('/models')) return Response.json({data: [
+      {id:'vendor/free', pricing:{prompt:'0', completion:'0'}}, {id:'vendor/unpriced'},
+    ]})
+    const body = JSON.parse(init.body)
+    sent.push(body.model)
+    assert.deepEqual(body.provider.max_price, {prompt:0, completion:0, request:0, image:0})
+    return Response.json({choices:[{message:{content:'{"transactions":[{"note":"午餐","amount":120}]}'}}]})
+  })
+  const models = ['vendor/free', 'vendor/unpriced', 'vendor/missing']
+  for (const textModel of models) {
+    const ai = new OpenRouterProvider({ apiKey:'fixture', textModelMode:'manual', textModel, paidFailureFallbackToFree:false })
+    assert.equal((await ai.parseText('午餐 120')).modelUsed, textModel)
+  }
+  assert.deepEqual(sent, models)
 })
 
 test('local-only mode with no runtime never sends the prompt to OpenRouter', async t => {

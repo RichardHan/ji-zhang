@@ -84,11 +84,11 @@ async function isPaidModelId(id: string): Promise<boolean> {
   try {
     const models = await listOpenRouterModels()
     const match = findCatalogModel(models, id)
-    if (match) return !match.isFree
+    return !!match && !match.isFree && (match.promptPrice > 0 || match.completionPrice > 0 || match.mayHaveOtherFees)
   } catch {
-    // Catalog unavailable: treat non-:free IDs conservatively as paid.
+    // Without pricing evidence, keep even manual routes capped at zero.
   }
-  return true
+  return false
 }
 
 async function tryModel(
@@ -122,10 +122,11 @@ async function runWithCandidates(
   const mode = kind === 'vision' ? settings.visionModelMode : settings.textModelMode
   const manualId = kind === 'vision' ? settings.visionModel : settings.textModel
   const { ids } = await resolveModelCandidates(kind, mode, manualId)
+  const manualWasPaid = mode === 'manual' && await isPaidModelId(manualId.trim())
   let lastError: Error | null = null
   for (const model of ids) {
     try {
-      const content = await tryModel(settings.apiKey, model, system, user, mode === 'auto-free' || model.endsWith(':free'))
+      const content = await tryModel(settings.apiKey, model, system, user, !manualWasPaid)
       return { value: parse(content), modelUsed: model }
     } catch (err) {
       lastError = err instanceof Error ? err : new Error(String(err))
@@ -139,7 +140,6 @@ async function runWithCandidates(
   // Manual model failed: never silently switch to another paid model.
   // If allowed (default ON), fall back to free auto mode and surface a clear notice.
   if (mode === 'manual' && settings.paidFailureFallbackToFree) {
-    const manualWasPaid = await isPaidModelId(manualId.trim())
     const reason = lastError?.message || '請求失敗'
     const freeCandidates = await resolveModelCandidates(kind, 'auto-free', '')
     for (const freeId of freeCandidates.ids) {
