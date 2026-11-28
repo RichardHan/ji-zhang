@@ -16,7 +16,7 @@ export interface MailResult {
 }
 
 const statement = /信用卡(?:電子|月結)?帳單|信用卡對帳單|月結(?:帳單|單)|本期應繳|最低應繳|繳款截止|amount due|billing statement|monthly statement|balance due/i
-const card = /刷卡|信用卡(?:消費|交易|退款|退刷|取消)|消費通知|交易通知|card (?:purchase|transaction|refund|alert)|transaction alert|purchase alert/i
+const card = /刷卡|信用卡(?:消費|交易|退款|退刷|取消|未核准|未成立)|消費通知|交易通知|card (?:purchase|transaction|refund|alert)|transaction alert|purchase alert/i
 
 export function isMailShare(text: string, subject = ''): boolean {
   return !!subject || /^(?:from|subject|主旨|寄件者)\s*[:：]/im.test(text) || statement.test(text) || card.test(text)
@@ -59,9 +59,9 @@ export function parseMail(body: string, subject = '', attachment?: InvoiceInput)
       money: mailAmount(dueAmount, currency).display }
   }
   if (card.test(title) || (!/發票|invoice/i.test(title) && card.test(text))) {
-    const eventLine = text.match(/^(?:本筆|本次|此筆)?(?:刷卡|信用卡)?交易(?:已|遭|未)(?:取消|撤銷|核准|退款|拒絕|失敗).*$/m)?.[0] ?? ''
+    const eventLine = text.match(/^(?:本筆|本次|此筆)?(?:刷卡|信用卡)?交易(?:未成立|(?:已|遭|未)(?:取消|撤銷|核准|退款|拒絕|失敗)).*$/m)?.[0] ?? ''
     const status = [title, eventLine, labeled(text, '交易類型|交易類別|交易狀態|交易結果|transaction type|status')].join(' ')
-    const action: CardAction = /失敗|拒絕|未核准|declined|unsuccessful/i.test(status) ? 'declined'
+    const action: CardAction = /失敗|拒絕|未(?:核准|成立)|declined|unsuccessful/i.test(status) ? 'declined'
       : /取消|撤銷|沖正|void|revers|cancel/i.test(status) ? 'cancel'
       : /退款|退刷|退貨|refund/i.test(status) ? 'refund' : 'purchase'
     const datetime = labeled(text, '交易(?:日期時間|時間|日期)|消費(?:時間|日期)|transaction (?:date(?:time)?|time)|date') || proseDate

@@ -291,7 +291,16 @@ test('mail card purchase, reversal, declined transaction and foreign refund have
     ['purchase', '海山茶舖', 120, '2026-11-27', '09:41'])
   assert.equal(parseMail(source, '刷卡取消通知').draft, undefined)
   assert.equal(parseMail(source + '\n本筆交易已取消', '刷卡通知').draft, undefined)
-  assert.equal(parseMail(source + '\n交易結果：未核准', '信用卡交易通知').draft, undefined)
+  for (const [body, subject] of [
+    [source + '\n交易結果：未核准', '信用卡交易通知'],
+    [source, '信用卡未成立通知'],
+    [source, '信用卡交易未成立通知'],
+    [source + '\n本筆交易未成立', '刷卡通知'],
+    [source + '\n交易結果：未成立', '信用卡交易通知'],
+  ]) {
+    const { action, draft } = parseMail(body, subject)
+    assert.deepEqual([action, draft], ['declined', undefined])
+  }
   const refund = parseMail(source.replace('NT$ 120', 'USD 3.25'), '信用卡退款通知')
   assert.deepEqual([refund.action, refund.draft.type, refund.draft.amount, refund.money], ['refund', '收入', 0, 'USD 3.25'])
   assert.equal(parseMail(source.replace('NT$ 120', '120'), '刷卡通知').draft.amount, 0)
