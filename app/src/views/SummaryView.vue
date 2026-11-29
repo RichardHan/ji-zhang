@@ -11,8 +11,10 @@ const insightNotice = ref('')
 const insightLoading = ref(false)
 const localReady = ref(false)
 onMounted(async () => {
-  localReady.value = await hasAnyLocalReady({ localModelId: state.localModelId, enableNanoFallback: state.enableNanoFallback })
+  localReady.value = await hasAnyLocalReady({ aiProvider: state.aiProvider, localModelId: state.localModelId, enableNanoFallback: state.enableNanoFallback })
 })
+
+const canAnalyze = computed(() => state.aiProvider === 'nano' ? localReady.value : Boolean(state.openRouterKey || localReady.value))
 
 const months = computed(() => {
   const set = new Set(state.transactions.map((t) => monthKey(t.date)).filter(Boolean))
@@ -116,10 +118,11 @@ async function generateInsight() {
       <p v-if="insightNotice" class="banner warn" role="status">{{ insightNotice }}</p>
       <div v-if="insightError" class="banner error">{{ insightError }}</div>
       <p v-if="insight" style="margin: 0; line-height: 1.6">{{ insight }}</p>
-      <button class="btn secondary" :disabled="insightLoading || (!state.openRouterKey && !localReady)" @click="generateInsight">
+      <button class="btn secondary" :disabled="insightLoading || !canAnalyze" @click="generateInsight">
         {{ insightLoading ? '撰寫中…' : insight ? '再寫一次' : '請 AI 寫一段觀察' }}
       </button>
-      <p v-if="!state.openRouterKey && !localReady" class="muted small">請先在設定裡下載本機模型或填入 OpenRouter 金鑰（預設會自動選免費模型）。</p>
+      <p v-if="!canAnalyze && state.aiProvider === 'nano'" class="muted small">裝置上的 Gemini Nano 尚未就緒。</p>
+      <p v-else-if="!canAnalyze" class="muted small">請先在設定裡下載本機模型或填入 OpenRouter 金鑰（預設會自動選免費模型）。</p>
     </div>
   </div>
 </template>

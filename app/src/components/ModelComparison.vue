@@ -9,6 +9,7 @@ import ModelPicker from './ModelPicker.vue'
 const props = defineProps<{ apiKey: string; catalog: CatalogModel[]; textModel: string; visionModel: string }>()
 export interface ComparisonChoice {
   kind: ModelKind
+  nano?: boolean
   localId?: LocalModelId
   customId?: string
 }
@@ -83,6 +84,7 @@ async function compare() {
   const task = kind.value
   const candidates: { title: string; provider: AiProvider; choice: ComparisonChoice }[] = [
     { title: 'Gemma 4 E2B', provider: new LocalProvider('gemma-4-e2b'), choice: { kind: task, localId: 'gemma-4-e2b' } },
+    { title: 'Gemini Nano', provider: new LocalProvider(undefined, 'nano'), choice: { kind: task, nano: true } },
     { title: 'Qwen 3.5 0.8B', provider: new LocalProvider('qwen3.5-0.8b-vl'), choice: { kind: task, localId: 'qwen3.5-0.8b-vl' } },
     { title: 'OpenRouter 自動免費', provider: cloud(), choice: { kind: task } },
   ]
@@ -97,6 +99,10 @@ async function compare() {
       const row = rows.value[index]
       try {
         if (!await candidate.provider.isAvailable()) {
+          if (row.choice.nano) {
+            row.status = '裝置上的 Gemini Nano 尚未就緒，請查看設定中的 Gemini Nano 狀態。'
+            continue
+          }
           row.status = row.choice.localId ? '未就緒，請在本機模型設定下載並確認裝置支援。' : '請填入 OpenRouter API 金鑰。'
           continue
         }
@@ -145,7 +151,7 @@ watch(rows, () => { selection.value = '' })
       </label>
       <label class="check-row"><input type="checkbox" v-model="custom" /> 同時比較指定的 OpenRouter 模型</label>
       <ModelPicker v-if="custom" v-model="customId" :kind="kind" :models="catalog" />
-      <p class="muted small">同一份資料會交給兩個本機模型及 OpenRouter。指定付費模型可能計費。比較結果不會寫入帳本。</p>
+      <p class="muted small">同一份資料會交給Gemma、Gemini Nano、Qwen 及 OpenRouter。指定付費模型可能計費。比較結果不會寫入帳本。</p>
       <button class="btn ghost" :disabled="running || (kind === 'text' && !input.trim()) || (custom && !customId)" @click="compare">
         {{ running ? '比較中…' : '開始比較' }}
       </button>

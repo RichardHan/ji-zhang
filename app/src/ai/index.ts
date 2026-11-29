@@ -41,6 +41,10 @@ async function runChain<T>(
     ? { ...settings, textModelMode: 'auto-free', visionModelMode: 'auto-free' }
     : settings)
 
+  if (settings.aiProvider === 'nano') {
+    if (!await nano.isAvailable()) throw new Error('裝置上的 Gemini Nano 尚未就緒。')
+    return run(nano)
+  }
   if (settings.aiProvider === 'openrouter') {
     return run(cloud)
   }
@@ -105,9 +109,10 @@ export async function writeMonthlyInsight(
   return runChain(settings, (provider) => provider.monthlyInsight(summary))
 }
 
-export async function hasAnyLocalReady(settings: Pick<ResolveOptions, 'localModelId' | 'enableNanoFallback'>): Promise<boolean> {
+export async function hasAnyLocalReady(settings: Pick<ResolveOptions, 'aiProvider' | 'localModelId' | 'enableNanoFallback'>): Promise<boolean> {
   const litert = new LocalProvider(settings.localModelId, 'litert')
   const status = await litert.getStatus()
+  if (settings.aiProvider === 'nano') return status.nanoStatus === 'available'
   if (status.available) return true
   return settings.enableNanoFallback && status.nanoStatus === 'available'
 }

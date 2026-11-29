@@ -81,7 +81,9 @@ async function loadCatalog(force = false) {
 }
 
 function chooseComparison(choice: ComparisonChoice) {
-  if (choice.localId) {
+  if (choice.nano) {
+    providerInput.value = 'nano'
+  } else if (choice.localId) {
     providerInput.value = 'local'
     localModelId.value = choice.localId
     void refreshLocalStatus()
@@ -308,6 +310,7 @@ async function onDownloadNano() {
         <button type="button" :class="{ active: providerInput === 'auto' }" @click="providerInput = 'auto'">自動</button>
         <button type="button" :class="{ active: providerInput === 'openrouter' }" @click="providerInput = 'openrouter'">OpenRouter</button>
         <button type="button" :class="{ active: providerInput === 'local' }" @click="providerInput = 'local'">本機（離線）</button>
+        <button type="button" :class="{ active: providerInput === 'nano' }" @click="providerInput = 'nano'">Gemini Nano</button>
       </div>
     </div>
 

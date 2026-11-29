@@ -39,7 +39,7 @@ async function set(key: string, value: string): Promise<void> {
 }
 
 function parseProvider(value: string): AiProviderId {
-  if (value === 'local' || value === 'openrouter' || value === 'auto') return value
+  if (value === 'nano' || value === 'local' || value === 'openrouter' || value === 'auto') return value
   return 'auto'
 }
 

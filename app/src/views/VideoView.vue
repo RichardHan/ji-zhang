@@ -38,7 +38,7 @@ async function select(camera: boolean) {
   const request = new AbortController()
   controller = request
   sourceBook = reviewBook.value
-  const audio = state.aiProvider !== 'local' && useAudio.value && Boolean(state.openRouterKey)
+  const audio = state.aiProvider !== 'nano' && state.aiProvider !== 'local' && useAudio.value && Boolean(state.openRouterKey)
   status.value = '正在讀取影片畫面…'
   try {
     const clip = await plugin.select({ camera, audio })
@@ -90,7 +90,7 @@ async function stage() {
     <h1 class="page-title">影片記帳</h1>
     <p class="page-sub">錄製或選取 60 秒以內的短片。請讓收據的商家、日期與實付金額清楚入鏡。</p>
     <div v-if="!drafts.length && !status" class="card stack">
-      <label><input v-model="useAudio" type="checkbox" :disabled="!state.openRouterKey || state.aiProvider === 'local'"> 同時辨識口述金額</label>
+      <label><input v-model="useAudio" type="checkbox" :disabled="!state.openRouterKey || state.aiProvider === 'local' || state.aiProvider === 'nano'"> 同時辨識口述金額</label>
       <p class="muted small">畫面在裝置上辨識。勾選後會將 AAC 音軌及轉錄文字傳至 OpenRouter，可能產生費用。<router-link v-if="!state.openRouterKey" to="/settings">設定 API 金鑰</router-link></p>
       <button class="btn accent" @click="select(true)">錄製短片</button>
       <button class="btn ghost" @click="select(false)">選取短片</button>

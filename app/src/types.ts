@@ -1,6 +1,6 @@
 export type TxType = '支出' | '收入'
 
-export type AiProviderId = 'auto' | 'local' | 'openrouter'
+export type AiProviderId = 'auto' | 'local' | 'nano' | 'openrouter'
 
 /** Default is auto-free: pick a live free OpenRouter model. Manual is an opt-in override. */
 export type ModelSelectionMode = 'auto-free' | 'manual'
