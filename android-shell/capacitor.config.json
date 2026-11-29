@@ -1,6 +1,6 @@
 {
   "appId": "com.richardhan.jizhang",
-  "appName": "記帳",
+  "appName": "拾帳",
   "webDir": "../app/dist",
   "android": {
     "allowMixedContent": true,

@@ -365,3 +365,37 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
   background: var(--accent);
   transition: width 0.2s ease;
 }
+
+/* Paper surfaces, ink typography and the ledger mark are shared across screens. */
+:root {
+  --bg: #f5f3ec;
+  --bg-deep: #e8e8dc;
+  --surface: #fffefa;
+  --ink: #20362e;
+  --muted: #58685e;
+  --line: #d9dfd3;
+  --accent: #195e4c;
+  --accent-soft: #daebe0;
+  --shadow: 0 3px 14px rgba(32, 54, 46, .055);
+}
+.page-title { font-size: clamp(1.65rem, 4vw, 2rem); line-height: 1.25; }
+.ledger-title { display: flex; align-items: center; gap: 10px; }
+.ledger-title::before {
+  content: ""; display: block; width: 39px; height: 39px;
+  background: url('./assets/ledger-mark.svg') center / contain no-repeat;
+}
+.page-sub { margin-top: 8px; line-height: 1.55; }
+.card.stack > p { margin-block: 0; line-height: 1.55; }
+.card.stack > strong:first-child { font-size: 1.08rem; }
+.btn { text-decoration: none; }
+.btn:focus-visible, .tab-bar a:focus-visible { outline: 3px solid #ab7932; outline-offset: 2px; }
+.btn.accent { background: linear-gradient(120deg, #1a604e, #174e42); }
+.tab-bar { background: rgba(250, 250, 244, .97); }
+.tab-bar a.active { color: #174e42; background: var(--accent-soft); }
+.tab-bar .icon { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linejoin: round; stroke-linecap: round; }
+.seg { padding: 3px; background: #ebeee6; border-radius: 14px; gap: 3px; }
+.seg button { background: transparent; border: 1px solid transparent; border-radius: 11px; }
+.seg button.active { background: var(--surface); border-color: #c3d4c7; color: #185744; }
+@media (max-width: 460px) {
+  .source-options { display: grid; grid-template-columns: repeat(2, 1fr); }
+}

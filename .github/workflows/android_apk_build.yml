@@ -199,9 +199,9 @@ jobs:
           mkdir -p dist
           SHA7="${GITHUB_SHA::7}"
           if [ "${SIGNING_MODE}" = "ephemeral" ]; then
-            OUT="ji-zhang-debug-${VERSION}-${SHA7}-ephemeral.apk"
+            OUT="拾帳-${VERSION}-${SHA7}-ephemeral.apk"
           else
-            OUT="ji-zhang-debug-${VERSION}-${SHA7}.apk"
+            OUT="拾帳-${VERSION}-${SHA7}.apk"
           fi
           cp "$APK" "dist/$OUT"
           ( cd dist && sha256sum "$OUT" > SHA256SUMS.txt )

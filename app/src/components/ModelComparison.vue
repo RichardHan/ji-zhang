@@ -157,11 +157,11 @@ watch(rows, () => { selection.value = '' })
       </button>
     </fieldset>
     <p v-if="error" role="alert">{{ error }}</p>
-    <article v-for="row in rows" :key="row.title + (row.choice.customId || '')" class="card stack">
-      <strong>{{ row.title }}</strong>
-      <small role="status">{{ row.status }} {{ row.seconds ? '· ' + row.seconds + ' 秒' : '' }}</small>
+    <article :class="{ complete: row.result }" v-for="row in rows" :key="row.title + (row.choice.customId || '')" class="card stack">
+      <header class="result-heading"><strong>{{ row.title }}</strong>
+      <small role="status">{{ row.status }} {{ row.seconds ? '· ' + row.seconds + ' 秒' : '' }}</small></header>
       <template v-if="row.result">
-        <small>回應模型 {{ row.result.modelUsed }}</small>
+        <small class="model-id">回應模型 {{ row.result.modelUsed }}</small>
         <div v-for="(tx, index) in row.result.transactions" :key="index">
           <strong>{{ tx.type }} {{ tx.amount }} 元</strong> · {{ tx.note || '無備註' }}<br />
           <small>{{ tx.date || '未辨識日期' }} · {{ tx.category }} · {{ tx.account || '未辨識付款方式' }}</small>
@@ -175,5 +175,14 @@ watch(rows, () => { selection.value = '' })
 
 <style scoped>
 .compare-input { border: 0; padding: 0; margin: 0; min-width: 0; }
-article { overflow-wrap: anywhere; }
+article { overflow-wrap: anywhere; box-shadow: none; background: #faf9f5; }
+article.complete { background: #f1f7f2; border-color: #c3d7cb; }
+.result-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
+.result-heading small { color: var(--muted); }
+.complete .result-heading small { color: #235c48; }
+.model-id { font-family: ui-monospace, monospace; color: var(--muted); }
+.compare-input > label:not(.check-row) { display: grid; gap: 6px; font-weight: 600; }
+.compare-input textarea, .compare-input select, .compare-input input[type=file] { width: 100%; min-width: 0; padding: 10px; background: white; border: 1px solid var(--line); border-radius: 10px; }
+section { border-top: 1px solid var(--line); padding-block-start: 16px; }
+h3 { margin: 0; }
 </style>

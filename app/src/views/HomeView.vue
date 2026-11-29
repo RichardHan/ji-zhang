@@ -203,7 +203,7 @@ const recent = () => state.transactions.slice(0, 5)
 
 <template>
   <div class="page">
-    <h1 class="page-title">記一筆</h1>
+    <h1 class="page-title ledger-title">記一筆</h1>
     <p class="page-sub">打一句話，例如「午餐 120 信用卡」或「昨天晚餐 350 搭車 180」。</p>
 
     <div v-if="!canParse()" class="banner warn">

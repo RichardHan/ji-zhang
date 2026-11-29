@@ -55,16 +55,16 @@ watch(
     <router-view v-else />
     <nav v-if="state.ready && !bare" class="tab-bar">
       <router-link :class="{ active: tab === 'home' }" to="/">
-        <span class="icon">✎</span>記一筆
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20l4.5-1 12-12-3.5-3.5-12 12L4 20z M14.5 6.5l3.5 3.5" /></svg>記一筆
       </router-link>
       <router-link :class="{ active: tab === 'list' }" to="/list">
-        <span class="icon">☰</span>明細
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14v18l-3-2-4 2-4-2-3 2V3z M8 8h8 M8 12h6" /></svg>明細
       </router-link>
       <router-link :class="{ active: tab === 'summary' }" to="/summary">
-        <span class="icon">▣</span>月報
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4v16h17 M8 16v-4 M13 16V8 M18 16V5" /></svg>月報
       </router-link>
       <router-link :class="{ active: tab === 'settings' }" to="/settings">
-        <span class="icon">⚙</span>設定
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h5m4 0h7 M4 17h9m4 0h3 M13 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0" /></svg>設定
       </router-link>
     </nav>
   </div>

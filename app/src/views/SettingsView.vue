@@ -271,7 +271,7 @@ async function onDownloadNano() {
 
 <template>
   <div class="page">
-    <h1 class="page-title">設定</h1>
+    <h1 class="page-title ledger-title">設定</h1>
     <p class="page-sub">金鑰與模型只存在手機裡。Google 帳號用來讀寫你自己的試算表。</p>
 
     <div v-if="configError" class="banner warn">{{ configError }}</div>
@@ -306,7 +306,7 @@ async function onDownloadNano() {
       <p class="muted small">
         預設「自動」順序：本機 LiteRT-LM（已下載時）→ 裝置內建 Gemini Nano → OpenRouter（自動選免費模型）。要使用指定的雲端模型，請選「OpenRouter」。
       </p>
-      <div class="seg">
+      <div class="seg source-options">
         <button type="button" :class="{ active: providerInput === 'auto' }" @click="providerInput = 'auto'">自動</button>
         <button type="button" :class="{ active: providerInput === 'openrouter' }" @click="providerInput = 'openrouter'">OpenRouter</button>
         <button type="button" :class="{ active: providerInput === 'local' }" @click="providerInput = 'local'">本機（離線）</button>

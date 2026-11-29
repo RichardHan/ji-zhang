@@ -1,4 +1,4 @@
-export const APP_NAME = '記帳'
+export const APP_NAME = '拾帳'
 export const SPREADSHEET_TITLE = 'ji-zhang 記帳'
 export const SHEET_NAME = '交易'
 

@@ -40,8 +40,7 @@ async function onConnect() {
 
 <template>
   <div class="page">
-    <p class="muted small">ji-zhang</p>
-    <h1 class="page-title">記帳</h1>
+    <h1 class="page-title ledger-title">拾帳</h1>
     <p class="page-sub">資料存在你自己的 Google 試算表，AI 幫你把一句話拆成帳目。不需要自架伺服器。</p>
 
     <div v-if="configError" class="banner warn">{{ configError }}</div>

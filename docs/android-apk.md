@@ -8,7 +8,7 @@ ezBookkeeping 的原始碼還留在 repo 根目錄，只是當參考，App 執�
 
 1. 打開 GitHub repo 的 **Actions** 頁，點 **Android APK build**。
 2. 選一次成功的 run（推送到 `main` 且有改到 `app/**`、`android-shell/**` 或這個 workflow 時會自動跑；也可以按 **Run workflow** 手動觸發）。
-3. 在 run 頁面底部的 **Artifacts** 下載 `ji-zhang-debug-apk`（內含 `ji-zhang-debug-<版本>-<短 sha>.apk` 和 `SHA256SUMS.txt`）。Artifact 會保留 14 天。
+3. 在 run 頁面底部的 **Artifacts** 下載 `ji-zhang-debug-apk`（內含 `拾帳-<版本>-<短 sha>.apk` 和 `SHA256SUMS.txt`）。Artifact 會保留 14 天。
 4. 把 APK 傳到手機後開啟安裝。首次安裝需要允許「安裝未知來源的應用程式」。
 5. 這個 APK 是 debug 簽章。只要之後的建置都用同一個穩定 debug key（repo secret `DEBUG_KEYSTORE_B64`），就可以直接覆蓋安裝、不用先解除安裝。
 
