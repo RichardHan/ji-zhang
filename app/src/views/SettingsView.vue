@@ -2,6 +2,8 @@
 import type { PluginListenerHandle } from '@capacitor/core'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { OpenRouterProvider } from '../ai/openrouter'
+import type { ModelKind } from '../ai'
 import ModelPicker from '../components/ModelPicker.vue'
 import { useApp } from '../composables/useApp'
 import {
@@ -76,6 +78,49 @@ async function loadCatalog(force = false) {
     catalogError.value = err instanceof Error ? err.message : String(err)
   } finally {
     catalogLoading.value = false
+  }
+}
+
+const testingKind = ref<ModelKind | null>(null)
+const testResults = ref({ text: '', vision: '' })
+
+function sampleReceipt(): string {
+  const canvas = document.createElement('canvas')
+  canvas.width = 480
+  canvas.height = 220
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('無法建立測試收據')
+  ctx.fillStyle = 'white'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.fillStyle = 'black'
+  ctx.font = '32px sans-serif'
+  ctx.fillText('測試收據', 24, 55)
+  ctx.fillText('午餐   TWD 120', 24, 115)
+  ctx.fillText('合計   TWD 120', 24, 175)
+  return canvas.toDataURL('image/png')
+}
+
+async function testOpenRouter(kind: ModelKind) {
+  if (testingKind.value) return
+  testingKind.value = kind
+  testResults.value[kind] = ''
+  const provider = new OpenRouterProvider({
+    apiKey: keyInput.value.trim(),
+    textModelMode: textMode.value,
+    visionModelMode: visionMode.value,
+    textModel: textModel.value,
+    visionModel: visionModel.value,
+    paidFailureFallbackToFree: paidFailureFallbackToFree.value,
+  })
+  try {
+    const result = kind === 'text'
+      ? await provider.parseText('午餐 120 元，付現金')
+      : await provider.parseImage(sampleReceipt())
+    testResults.value[kind] = [`模型 ${result.modelUsed}，辨識金額 ${result.transactions[0].amount} 元（預期 120 元）。`, result.notice].filter(Boolean).join(' ')
+  } catch (err) {
+    testResults.value[kind] = `測試失敗：${err instanceof Error ? err.message : String(err)}`
+  } finally {
+    testingKind.value = null
   }
 }
 
@@ -406,6 +451,15 @@ async function onDownloadNano() {
         指定模型失敗時改用免費自動模式（付費模型失敗絕不自動切換其他付費模型）
       </label>
 
+      <p class="muted small">按下測試會用目前設定傳送範例到 OpenRouter，即使記帳選用本機模式。測試不會新增帳目，指定付費模型可能計費。</p>
+      <button class="btn ghost" :disabled="!!testingKind || !keyInput.trim()" @click="testOpenRouter('text')">
+        {{ testingKind === 'text' ? '測試中…' : '測試文字模型' }}
+      </button>
+      <p v-if="testResults.text" role="status">上次文字測試：{{ testResults.text }}</p>
+      <button class="btn ghost" :disabled="!!testingKind || !keyInput.trim()" @click="testOpenRouter('vision')">
+        {{ testingKind === 'vision' ? '測試中…' : '測試收據模型' }}
+      </button>
+      <p v-if="testResults.vision" role="status">上次收據測試：{{ testResults.vision }}</p>
       <button class="btn ghost" :disabled="catalogLoading" @click="loadCatalog(true)">
         {{ catalogLoading ? '更新模型清單中…' : '重新整理模型清單' }}
       </button>

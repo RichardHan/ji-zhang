@@ -39,7 +39,7 @@ async function complete(options: {
   user: ChatContent
   freeOnly: boolean
   useJsonFormat: boolean
-}): Promise<string> {
+}) {
   const body: Record<string, unknown> = {
     model: options.model,
     messages: [
@@ -74,9 +74,10 @@ async function complete(options: {
     throw asHttpError(detail || `OpenRouter 請求失敗（${res.status}）`, res.status)
   }
   const data = (await res.json()) as {
+    model?: string
     choices?: { message?: { content?: string } }[]
   }
-  return data.choices?.[0]?.message?.content ?? ''
+  return { content: data.choices?.[0]?.message?.content ?? '', modelUsed: data.model?.trim() || options.model }
 }
 
 async function isPaidModelId(id: string): Promise<boolean> {
@@ -97,7 +98,7 @@ async function tryModel(
   system: string,
   user: ChatContent,
   freeOnly: boolean,
-): Promise<string> {
+) {
   try {
     return await complete({ apiKey, model, system, user, freeOnly, useJsonFormat: true })
   } catch (err) {
@@ -126,8 +127,8 @@ async function runWithCandidates(
   let lastError: Error | null = null
   for (const model of ids) {
     try {
-      const content = await tryModel(settings.apiKey, model, system, user, !manualWasPaid)
-      return { value: parse(content), modelUsed: model }
+      const { content, modelUsed } = await tryModel(settings.apiKey, model, system, user, !manualWasPaid)
+      return { value: parse(content), modelUsed }
     } catch (err) {
       lastError = err instanceof Error ? err : new Error(String(err))
       const status = (err as HttpError).status
@@ -145,11 +146,11 @@ async function runWithCandidates(
     for (const freeId of freeCandidates.ids) {
       if (freeId === manualId.trim()) continue
       try {
-        const content = await tryModel(settings.apiKey, freeId, system, user, true)
+        const { content, modelUsed } = await tryModel(settings.apiKey, freeId, system, user, true)
         const notice = manualWasPaid
           ? `付費模型「${manualId}」失敗（${reason}），已改用免費模型「${freeId}」（不會自動切換其他付費模型）。`
           : `指定模型「${manualId}」失敗（${reason}），已改用免費備援模型「${freeId}」。`
-        return { value: parse(content), modelUsed: freeId, notice }
+        return { value: parse(content), modelUsed, notice }
       } catch (err) {
         lastError = err instanceof Error ? err : new Error(String(err))
       }
