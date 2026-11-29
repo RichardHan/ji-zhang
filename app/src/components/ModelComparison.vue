@@ -1,0 +1,173 @@
+<script setup lang="ts">
+import { computed, onUnmounted, ref, watch } from 'vue'
+import { LocalProvider, type CatalogModel, type ModelKind, type ParseResult } from '../ai'
+import type { AiProvider } from '../ai/types'
+import { OpenRouterProvider } from '../ai/openrouter'
+import type { LocalModelId } from '../types'
+import ModelPicker from './ModelPicker.vue'
+
+const props = defineProps<{ apiKey: string; catalog: CatalogModel[]; textModel: string; visionModel: string }>()
+export interface ComparisonChoice {
+  kind: ModelKind
+  localId?: LocalModelId
+  customId?: string
+}
+const emit = defineEmits<{ choose: [choice: ComparisonChoice] }>()
+interface Row {
+  title: string
+  choice: ComparisonChoice
+  status: string
+  seconds?: string
+  result?: ParseResult
+}
+const kind = ref<ModelKind>('text')
+const input = ref('昨天午餐 120 元付現金，今天搭車 80 元刷信用卡。')
+const custom = ref(false)
+const customText = ref(props.textModel)
+const customVision = ref(props.visionModel)
+const customId = computed({
+  get: () => kind.value === 'vision' ? customVision.value : customText.value,
+  set: value => { if (kind.value === 'vision') customVision.value = value; else customText.value = value },
+})
+const file = ref<File>()
+const rows = ref<Row[]>([])
+const running = ref(false)
+const error = ref('')
+let mounted = true
+onUnmounted(() => { mounted = false })
+watch([kind, input, custom, customId, file, () => props.apiKey], () => {
+  if (!running.value) rows.value = []
+})
+
+function sampleReceipt(): string {
+  const canvas = document.createElement('canvas')
+  canvas.width = 480
+  canvas.height = 220
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('無法建立測試收據')
+  ctx.fillStyle = 'white'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.fillStyle = 'black'
+  ctx.font = '32px sans-serif'
+  ctx.fillText('測試收據', 24, 55)
+  ctx.fillText('午餐   TWD 120', 24, 115)
+  ctx.fillText('合計   TWD 120', 24, 175)
+  return canvas.toDataURL('image/png')
+}
+
+function receiptData(): Promise<string> {
+  const selected = file.value
+  if (!selected) return Promise.resolve(sampleReceipt())
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(new Error('無法讀取照片'))
+    reader.readAsDataURL(selected)
+  })
+}
+
+function cloud(model?: string) {
+  const mode = model ? 'manual' : 'auto-free'
+  return new OpenRouterProvider({
+    apiKey: props.apiKey.trim(),
+    textModelMode: mode, visionModelMode: mode,
+    textModel: model || '', visionModel: model || '',
+    paidFailureFallbackToFree: false,
+  })
+}
+
+async function compare() {
+  if (running.value) return
+  running.value = true
+  error.value = ''
+  const task = kind.value
+  const candidates: { title: string; provider: AiProvider; choice: ComparisonChoice }[] = [
+    { title: 'Gemma 4 E2B', provider: new LocalProvider('gemma-4-e2b'), choice: { kind: task, localId: 'gemma-4-e2b' } },
+    { title: 'Qwen 3.5 0.8B', provider: new LocalProvider('qwen3.5-0.8b-vl'), choice: { kind: task, localId: 'qwen3.5-0.8b-vl' } },
+    { title: 'OpenRouter 自動免費', provider: cloud(), choice: { kind: task } },
+  ]
+  if (custom.value && customId.value) {
+    candidates.push({ title: customId.value, provider: cloud(customId.value), choice: { kind: task, customId: customId.value } })
+  }
+  rows.value = candidates.map(({title, choice}) => ({title, choice, status: '等待中'}))
+  try {
+    const sample = task === 'vision' ? await receiptData() : input.value.trim()
+    for (const [index, candidate] of candidates.entries()) {
+      if (!mounted) break
+      const row = rows.value[index]
+      try {
+        if (!await candidate.provider.isAvailable()) {
+          row.status = row.choice.localId ? '未就緒，請在本機模型設定下載並確認裝置支援。' : '請填入 OpenRouter API 金鑰。'
+          continue
+        }
+        if (!mounted) break
+        row.status = '解析中…'
+        const start = performance.now()
+        try {
+          row.result = task === 'vision' ? await candidate.provider.parseImage(sample) : await candidate.provider.parseText(sample)
+          row.status = '完成'
+        } finally {
+          row.seconds = ((performance.now() - start) / 1000).toFixed(1)
+        }
+      } catch (err) {
+        row.status = err instanceof Error ? err.message : String(err)
+      }
+    }
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err)
+    rows.value = []
+  } finally {
+    running.value = false
+  }
+}
+
+const selection = ref('')
+function choose(row: Row) {
+  emit('choose', row.choice)
+  selection.value = row.title
+}
+watch(rows, () => { selection.value = '' })
+</script>
+
+<template>
+  <section class="stack">
+    <h3>比較記帳模型</h3>
+    <fieldset :disabled="running" class="stack compare-input">
+      <label>測試資料
+        <select v-model="kind">
+          <option value="text">記帳文字</option>
+          <option value="vision">收據照片</option>
+        </select>
+      </label>
+      <label v-if="kind === 'text'">比較用文字<textarea v-model="input" rows="2" /></label>
+      <label v-else>使用範例收據（午餐 120 元），或選取自己的照片
+        <input type="file" accept="image/*" @change="file = ($event.target as HTMLInputElement).files?.[0]" />
+      </label>
+      <label class="check-row"><input type="checkbox" v-model="custom" /> 同時比較指定的 OpenRouter 模型</label>
+      <ModelPicker v-if="custom" v-model="customId" :kind="kind" :models="catalog" />
+      <p class="muted small">同一份資料會交給兩個本機模型及 OpenRouter。指定付費模型可能計費。比較結果不會寫入帳本。</p>
+      <button class="btn ghost" :disabled="running || (kind === 'text' && !input.trim()) || (custom && !customId)" @click="compare">
+        {{ running ? '比較中…' : '開始比較' }}
+      </button>
+    </fieldset>
+    <p v-if="error" role="alert">{{ error }}</p>
+    <article v-for="row in rows" :key="row.title + (row.choice.customId || '')" class="card stack">
+      <strong>{{ row.title }}</strong>
+      <small role="status">{{ row.status }} {{ row.seconds ? '· ' + row.seconds + ' 秒' : '' }}</small>
+      <template v-if="row.result">
+        <small>回應模型 {{ row.result.modelUsed }}</small>
+        <div v-for="(tx, index) in row.result.transactions" :key="index">
+          <strong>{{ tx.type }} {{ tx.amount }} 元</strong> · {{ tx.note || '無備註' }}<br />
+          <small>{{ tx.date || '未辨識日期' }} · {{ tx.category }} · {{ tx.account || '未辨識付款方式' }}</small>
+        </div>
+        <button class="btn ghost" :disabled="running" @click="choose(row)">選用{{ row.title }}</button>
+      </template>
+    </article>
+    <p v-if="selection" role="status">已選擇 {{ selection }}，按下方「儲存 AI 設定」套用。</p>
+  </section>
+</template>
+
+<style scoped>
+.compare-input { border: 0; padding: 0; margin: 0; min-width: 0; }
+article { overflow-wrap: anywhere; }
+</style>
