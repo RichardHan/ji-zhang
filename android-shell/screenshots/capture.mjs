@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { inflateSync } from 'node:zlib'
 
 const destination = 'screenshot-gallery'
@@ -18,11 +18,12 @@ const adb = (...args) => execFileSync('adb', args, { timeout: 30_000, maxBuffer:
 const endpoint = 'http://127.0.0.1:' + process.argv[2]
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 async function until(description, check) {
-  for (let attempt = 0; attempt < 60; attempt++) {
+  const deadline = performance.now() + 20_000
+  do {
     const result = await check()
     if (result) return result
     await delay(250)
-  }
+  } while (performance.now() < deadline)
   throw new Error('Timed out waiting for ' + description)
 }
 
@@ -176,9 +177,10 @@ async function confirmShot(button, message, slug, title, route) {
       try {
         adb('shell', 'uiautomator', 'dump', path)
         const xml = adb('shell', 'cat', path).toString()
-        return xml.includes('class="android.widget.TextView"')
-          && xml.includes('text="' + message)
-          && xml.includes('package="com.richardhan.jizhang"')
+        return [...xml.matchAll(/<node\b[^>]+>/g)].some(([node]) =>
+          node.includes('class="android.widget.TextView"')
+          && node.includes('package="com.richardhan.jizhang"')
+          && node.match(/ text="([^"]*)"/)?.[1].includes(message))
       } catch {
         return false
       }
@@ -314,22 +316,22 @@ try {
   socket.close()
 }
 
-if (mode === 'signed-in') {
-  const { unlink } = await import('node:fs/promises')
-  await unlink(loginManifest)
-}
+if (mode === 'signed-in') await unlink(loginManifest)
 const device = Object.fromEntries(['ro.product.model', 'ro.build.version.sdk', 'ro.build.fingerprint']
   .map(property => [property, adb('shell', 'getprop', property).toString().trim()]))
 const escape = value => String(value).replace(/[&<>"']/g,
   character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character])
 await writeFile(destination + '/manifest.json', JSON.stringify({ revision, device, captures }, null, 2) + '\n')
-const cards = captures.map(({ file, title, apkKind }) =>
-  `<figure><a href="${file}"><img src="${file}" loading="lazy" alt="${escape(title)}"></a><figcaption>${escape(title)}<br><small>${escape(apkKind)} APK</small></figcaption></figure>`).join('\n')
+const cards = await Promise.all(captures.map(async ({ file, title, apkKind, sha256 }) => {
+  const image = await readFile(destination + '/' + file)
+  assert.equal(createHash('sha256').update(image).digest('hex'), sha256)
+  return `<figure><a href="${file}"><img src="data:image/png;base64,${image.toString('base64')}" loading="lazy" alt="${escape(title)}"></a><figcaption>${escape(title)}<br><small>${escape(apkKind)} APK</small></figcaption></figure>`
+}))
 const hashes = [...new Set(captures.map(({ apkKind, apkHash }) =>
   `${apkKind} APK SHA-256 <code>${apkHash}</code>`))].join('<br>')
 await writeFile(destination + '/index.html', `<!doctype html>
 <html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
 <title>記帳 · Android 截圖</title>
 <style>
 body{font:1rem system-ui;margin:0 auto;padding:1rem;max-width:75rem;background:#f5f6f8;color:#17212b}
@@ -339,9 +341,8 @@ figure{margin:0;background:white;border-radius:.8rem;overflow:hidden}img{display
 <h1>記帳 · Android 截圖</h1>
 <p>${escape(device['ro.product.model'])} · API ${escape(device['ro.build.version.sdk'])} · 範例資料</p>
 <p>Commit <code>${revision}</code><br>${hashes}</p>
-<main>${cards}</main></html>
+<main>${cards.join('\n')}</main></html>
 `)
 if (process.env.GITHUB_STEP_SUMMARY) {
-  const { appendFile } = await import('node:fs/promises')
   await appendFile(process.env.GITHUB_STEP_SUMMARY, `\n### Android screenshot validation\n\n${captures.length} PNGs captured and validated on ${escape(device['ro.product.model'])}, API ${escape(device['ro.build.version.sdk'])}.\n\n${apkKind} APK SHA-256: \`${apkHash}\`\n\nImages are uploaded only for private repositories.\n`)
 }

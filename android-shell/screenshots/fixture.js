@@ -125,14 +125,22 @@
       }
       wrapped.add(cap.nativePromise)
     }
-    if (typeof cap?.addListener === 'function' && !wrapped.has(cap.addListener)) {
-      const add = cap.addListener.bind(cap)
-      cap.addListener = (plugin, event, callback) => {
-        if (plugin !== 'StayLocation') return add(plugin, event, callback)
-        locations.set(event, callback)
-        return Promise.resolve({ remove: async () => { locations.delete(event) } })
+    if (typeof cap?.nativeCallback === 'function' && !wrapped.has(cap.nativeCallback)) {
+      const native = cap.nativeCallback.bind(cap)
+      cap.nativeCallback = (plugin, method, options, callback) => {
+        if (plugin !== 'StayLocation') return native(plugin, method, options, callback)
+        const event = options.eventName
+        if (method === 'addListener') {
+          locations.set(event, callback)
+          return 'gallery-' + event
+        }
+        if (method === 'removeListener') {
+          locations.delete(event)
+          return
+        }
+        return deny(plugin + '.' + method)
       }
-      wrapped.add(cap.addListener)
+      wrapped.add(cap.nativeCallback)
     }
   }
 

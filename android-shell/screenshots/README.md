@@ -50,7 +50,8 @@ capture.
 
 Each successful capture produces `screenshot-gallery/index.html`,
 `manifest.json`, and a portrait PNG per state. Extract the ZIP and open
-`index.html` for a mobile-width gallery with full-size image links. The
+`index.html` for a mobile-width gallery with embedded previews and full-size
+image links. The
 manifest records the checked-out commit, installed APK SHA-256, measured
 emulator properties and per-image hashes. The capture step asserts the route
 and a state-specific visible text marker before reading the Android
