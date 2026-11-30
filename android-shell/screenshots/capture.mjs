@@ -1,0 +1,300 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { inflateSync } from 'node:zlib'
+
+const destination = 'screenshot-gallery'
+const apkHash = process.env.APK_SHA256
+const revision = process.env.GITHUB_SHA
+assert.match(apkHash, /^[a-f0-9]{64}$/)
+assert.match(revision, /^[a-f0-9]{40}$/)
+
+const adb = (...args) => execFileSync('adb', args, { timeout: 30_000 })
+const endpoint = 'http://127.0.0.1:' + process.argv[2]
+const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms))
+async function until(description, check) {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const result = await check()
+    if (result) return result
+    await delay(250)
+  }
+  throw new Error('Timed out waiting for ' + description)
+}
+
+const target = await until('the app Android WebView', async () => {
+  try {
+    const response = await fetch(endpoint + '/json/list', { signal: AbortSignal.timeout(1000) })
+    return (await response.json()).find(page => page.type === 'page' && page.url.startsWith('https://localhost/'))
+  } catch {
+    return null
+  }
+})
+const socket = new WebSocket(target.webSocketDebuggerUrl)
+const pending = new Map()
+let id = 0
+let dialog
+socket.addEventListener('message', ({ data }) => {
+  const message = JSON.parse(data)
+  if (message.method === 'Page.javascriptDialogOpening') dialog = message.params
+  pending.get(message.id)?.(message)
+})
+await until('DevTools connection', () => socket.readyState === WebSocket.OPEN)
+
+function cdp(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const request = ++id
+    const timer = setTimeout(() => {
+      pending.delete(request)
+      reject(new Error('DevTools command timed out: ' + method))
+    }, 20_000)
+    pending.set(request, ({ error, result }) => {
+      clearTimeout(timer)
+      pending.delete(request)
+      if (error) reject(new Error(method + ': ' + error.message))
+      else resolve(result)
+    })
+    socket.send(JSON.stringify({ id: request, method, params }))
+  })
+}
+
+async function evaluate(fn, ...args) {
+  const result = await cdp('Runtime.evaluate', {
+    expression: '(' + fn + ')(...' + JSON.stringify(args) + ')',
+    returnByValue: true, awaitPromise: true, userGesture: true,
+  })
+  if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text)
+  return result.result.value
+}
+
+const headings = {
+  '/setup': '記帳', '/': '記一筆', '/add': '手動記帳', '/review': '待確認入帳',
+  '/list': '明細', '/summary': '月報', '/settings': '設定', '/invoice': '匯入電子發票／收據',
+  '/mail': '匯入 Gmail 郵件', '/video': '影片記帳', '/location': '停留記帳建議',
+}
+
+async function screen(route, text) {
+  await until(route + ' · ' + text, () => evaluate((route, title, text) =>
+    location.hash === '#' + route && document.querySelector('h1')?.textContent.trim() === title
+      && document.body.innerText.includes(text), route, headings[route], text))
+}
+
+async function go(route, text = headings[route]) {
+  await evaluate(route => { location.hash = route }, route)
+  await screen(route, text)
+  await evaluate(() => window.scrollTo(0, 0))
+}
+
+async function selectButton(text) {
+  return until('enabled button ' + text, () => evaluate(text => {
+    const button = [...document.querySelectorAll('button')].find(node => node.textContent.trim() === text)
+    if (!button || button.disabled || !button.getClientRects().length) return false
+    button.scrollIntoView({ block: 'center' })
+    return true
+  }, text))
+}
+
+async function click(text) {
+  await selectButton(text)
+  await evaluate(text => [...document.querySelectorAll('button')]
+    .find(node => node.textContent.trim() === text).click(), text)
+}
+
+async function fill(selector, value, event = 'input') {
+  await until('editable ' + selector, () => evaluate((selector, value, event) => {
+    const field = document.querySelector(selector)
+    if (!field || field.disabled) return false
+    field.value = value
+    field.dispatchEvent(new Event(event, { bubbles: true }))
+    return field.value === value
+  }, selector, value, event))
+}
+
+const captures = []
+const images = new Set()
+await mkdir(destination, { recursive: true })
+
+async function png(slug, title, route) {
+  const image = adb('exec-out', 'screencap', '-p')
+  assert.equal(image.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+  assert.equal(image.toString('ascii', 12, 16), 'IHDR')
+  const width = image.readUInt32BE(16)
+  const height = image.readUInt32BE(20)
+  assert.ok(width >= 360 && height > width, 'Expected portrait Android framebuffer')
+  const blocks = []
+  for (let offset = 8; offset + 12 <= image.length;) {
+    const size = image.readUInt32BE(offset)
+    assert.ok(offset + size + 12 <= image.length, 'Truncated screenshot')
+    if (image.toString('ascii', offset + 4, offset + 8) === 'IDAT') blocks.push(image.subarray(offset + 8, offset + 8 + size))
+    offset += size + 12
+  }
+  const pixels = inflateSync(Buffer.concat(blocks))
+  assert.ok(pixels.length >= width * height && new Set(pixels).size > 16, 'Screenshot appears blank')
+  const sha256 = createHash('sha256').update(image).digest('hex')
+  assert.ok(!images.has(sha256), 'Duplicate screenshot for ' + slug)
+  images.add(sha256)
+  const file = slug + '.png'
+  await writeFile(destination + '/' + file, image)
+  captures.push({ file, title, route, width, height, sha256 })
+  console.log('Captured ' + file + ' (' + width + '×' + height + ')')
+}
+
+async function shot(slug, title, route, sentinel = headings[route], anchor = 'h1') {
+  await screen(route, sentinel)
+  await evaluate(async anchor => {
+    const element = document.querySelector(anchor)
+    if (!element) throw new Error('Missing capture anchor: ' + anchor)
+    element.scrollIntoView({ block: 'center' })
+    await document.fonts.ready
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const box = element.getBoundingClientRect()
+    if (box.top < 0 || box.bottom > innerHeight) throw new Error('Capture anchor is outside the viewport')
+  }, anchor)
+  await png(slug, title, route)
+}
+
+async function confirmShot(button, message, slug, title, route) {
+  await screen(route, headings[route])
+  await selectButton(button)
+  dialog = undefined
+  const clicking = evaluate(button => [...document.querySelectorAll('button')]
+    .find(node => node.textContent.trim() === button).click(), button)
+  try {
+    const opened = await until('Android WebView confirmation', () => dialog)
+    assert.equal(opened.type, 'confirm')
+    assert.ok(opened.message.includes(message))
+    // The CDP event precedes composition of the native WebView dialog.
+    await delay(500)
+    await png(slug, title, route)
+  } finally {
+    if (dialog) await cdp('Page.handleJavaScriptDialog', { accept: false })
+    await clicking
+  }
+}
+
+try {
+  await cdp('Page.enable')
+  await shot('01-login', '登入與初始設定', '/setup', '使用 Google 登入')
+  assert.ok(await evaluate(() => ![...document.querySelectorAll('button')]
+    .find(node => node.textContent.trim() === '使用 Google 登入').disabled),
+  'The normal APK has no Google Web client ID. Captured the unconfigured login screen; signed-in capture needs a configured build.')
+  await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: await readFile(new URL('./fixture.js', import.meta.url), 'utf8'),
+  })
+  await cdp('Page.reload', { ignoreCache: true })
+  await until('isolated fixture installation', () => evaluate(() => Boolean(window.galleryFixture)).catch(() => false))
+  await screen('/setup', '使用 Google 登入')
+  await click('使用 Google 登入')
+  await shot('02-choose-sheet', '已登入，選擇試算表', '/setup', '範例使用者')
+  await fill('input[placeholder^="https://docs.google.com"]', 'fabricated-gallery-ledger-001')
+  await click('使用這張表')
+  await shot('03-home-without-key', '記一筆，尚未設定 AI', '/', '還沒有 OpenRouter 金鑰')
+
+  await go('/settings')
+  await shot('04-settings', '帳號、試算表及 AI 設定', '/settings', '範例使用者')
+  await confirmShot('解除連結', '解除目前的試算表', '05-disconnect-dialog', '解除連結確認', '/settings')
+  await confirmShot('新建一張表', '新建一張', '06-create-sheet-dialog', '建立試算表確認', '/settings')
+  await fill('input[type=password]', 'fixture-token')
+  await click('儲存金鑰與模型')
+  await shot('07-settings-saved', 'AI 設定已儲存', '/settings', '已儲存。', 'input[type=password]')
+
+  await go('/review')
+  await shot('08-review-empty', '待確認清單，無記錄', '/review', '沒有待確認的記錄。')
+  await go('/add')
+  await shot('09-manual-expense', '手動記帳，支出', '/add', '檢查這筆記錄')
+  await click('收入')
+  await shot('10-manual-income', '手動記帳，收入', '/add', '金額（TWD）')
+  await fill('input[type=number]', '500')
+  await fill('input[id$="-note"]', '範例手動收入')
+  await click('檢查這筆記錄')
+  await shot('11-review-manual', '待確認清單，手動交易', '/review', '範例手動收入')
+  await click('修改')
+  await shot('12-review-edit', '修改待確認交易', '/review', '套用修改', 'input[type=number]')
+  await click('取消')
+  await click('略過')
+  await screen('/review', '沒有待確認的記錄。')
+
+  await go('/')
+  await shot('13-home-with-key', '記一筆，AI 已設定', '/', '用 AI 記帳（TWD）')
+  await click('使用語音輸入')
+  await until('mock speech transcript', () => evaluate(() => document.querySelector('#ai-transaction-input')?.value === '午餐 180'))
+  await shot('14-home-dictation', '語音輸入完成', '/', '已轉成文字', '#ai-transaction-input')
+  await click('解析並預覽')
+  await shot('15-review-ai', '待確認清單，語音解析', '/review', '範例語音午餐')
+  await click('略過')
+
+  await go('/list', '範例午餐')
+  await shot('16-list', '明細，有交易', '/list', '範例午餐')
+  await click('修改')
+  await shot('17-list-edit', '修改已入帳交易', '/list', '修改記錄', '.page h3')
+  await click('取消')
+  await confirmShot('刪除', '確定刪除', '18-delete-dialog', '刪除交易確認', '/list')
+  await fill('input[placeholder="備註、類別、金額…"]', '查無範例')
+  await shot('19-list-filter-empty', '明細，搜尋無結果', '/list', '沒有符合的記錄。')
+
+  await go('/summary', '支出分類')
+  await shot('20-summary', '月報，有收支和分類', '/summary', '餐飲', '.stat-grid')
+  await click('請 AI 寫一段觀察')
+  await shot('21-summary-ai', '月報，AI 觀察', '/summary', '這個月的主要支出', '.page .card:last-child strong')
+  await click('上月')
+  await shot('22-summary-empty', '月報，沒有支出', '/summary', '這個月還沒有支出。', '.page h3')
+
+  await go('/invoice')
+  await shot('23-invoice-input', '電子發票與收據匯入', '/invoice')
+  await fill('#invoice-text', '商家：範例茶舖\n2026/11/28\n合計 120')
+  await click('讀取文字')
+  await shot('24-invoice-candidate', '收據交易候選', '/invoice', '發票號碼（一般收據可留白）', '#invoice-number')
+
+  await go('/mail')
+  await shot('25-mail-input', '郵件匯入', '/mail')
+  await fill('#mail-text', '信用卡月結帳單\n帳單期間：2026/10/01 至 2026/10/31\n本期應繳金額：NT$ 1,250\n繳款截止日：2026/11/20')
+  await click('讀取郵件')
+  await shot('26-mail-bill', '郵件，帳單摘要', '/mail', '帳單摘要', 'h2')
+  await click('讀取另一封郵件')
+  await fill('#mail-text', '信用卡消費通知\n特店名稱：範例茶舖\n交易時間：2026/11/27 09:41\n交易金額：NT$ 120')
+  await click('讀取郵件')
+  await shot('27-mail-card', '郵件，信用卡通知', '/mail', '信用卡通知', 'h2')
+
+  await go('/video')
+  await shot('28-video-input', '影片記帳入口', '/video')
+  await click('選取短片')
+  await shot('29-video-candidate', '影片交易候選', '/video', '候選交易（1 筆）', 'h2')
+
+  await go('/location')
+  await shot('30-location-input', '停留記帳建議入口', '/location')
+  await click('開啟前景定位')
+  await shot('31-location-stop', '已辨識停留', '/location', '這次停留約', 'h2')
+  await click('查詢附近場所')
+  await shot('32-location-suggestions', '停留後的商家與停車建議', '/location', '範例麵店', 'h2')
+
+  assert.deepEqual(await evaluate(() => window.galleryFixture.violations), [])
+  assert.equal(captures.length, 32)
+} finally {
+  socket.close()
+}
+
+const device = Object.fromEntries(['ro.product.model', 'ro.build.version.sdk', 'ro.build.fingerprint']
+  .map(property => [property, adb('shell', 'getprop', property).toString().trim()]))
+const escape = value => String(value).replace(/[&<>"']/g,
+  character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character])
+await writeFile(destination + '/manifest.json', JSON.stringify({ revision, apkHash, device, captures }, null, 2) + '\n')
+const cards = captures.map(({ file, title }) =>
+  `<figure><a href="${file}"><img src="${file}" loading="lazy" alt="${escape(title)}"></a><figcaption>${escape(title)}</figcaption></figure>`).join('\n')
+await writeFile(destination + '/index.html', `<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'">
+<title>記帳 · Android 截圖</title>
+<style>
+body{font:1rem system-ui;margin:0 auto;padding:1rem;max-width:75rem;background:#f5f6f8;color:#17212b}
+code{overflow-wrap:anywhere}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem}
+figure{margin:0;background:white;border-radius:.8rem;overflow:hidden}img{display:block;width:100%;height:auto}figcaption{padding:.8rem}
+</style>
+<h1>記帳 · Android 截圖</h1>
+<p>${escape(device['ro.product.model'])} · API ${escape(device['ro.build.version.sdk'])} · 範例資料</p>
+<p>Commit <code>${revision}</code><br>APK SHA-256 <code>${apkHash}</code></p>
+<main>${cards}</main></html>
+`)
+if (process.env.GITHUB_STEP_SUMMARY) {
+  const { appendFile } = await import('node:fs/promises')
+  await appendFile(process.env.GITHUB_STEP_SUMMARY, `\n### Android screenshot validation\n\n${captures.length} PNGs captured and validated on ${escape(device['ro.product.model'])}, API ${escape(device['ro.build.version.sdk'])}.\n\nAPK SHA-256: \`${apkHash}\`\n\nImages are uploaded only for private repositories.\n`)
+}
