@@ -145,6 +145,7 @@ jobs:
           echo "::error::Official Gradle distribution unavailable after 6 bounded attempts"; exit 1
 
       - name: Test and build web app
+        id: web
         working-directory: app
         env:
           # Optional. Build still succeeds when unset; the app then explains that Google sign-in is not configured.
@@ -155,6 +156,9 @@ jobs:
           npm run typecheck
           npm test
           npm run build
+          if [[ -z "${VITE_GOOGLE_WEB_CLIENT_ID//[[:space:]]/}" ]]; then
+            echo "gallery_variant=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Install JS dependencies and sync Capacitor
         working-directory: android-shell
@@ -234,10 +238,26 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Build isolated gallery APK when normal sign-in is disabled
+        if: steps.web.outputs.gallery_variant == 'true'
+        env:
+          VITE_GOOGLE_WEB_CLIENT_ID: emulator-fixture.invalid
+        run: |
+          set -euo pipefail
+          npm --prefix app run build
+          (cd android-shell && npx cap sync android)
+          (cd "${GRADLE_PROJECT}" && ./gradlew --no-daemon :app:assembleDebug)
+          mkdir -p "${RUNNER_TEMP}/gallery-apk"
+          cp "${GRADLE_PROJECT}/app/build/outputs/apk/debug/app-debug.apk" "${RUNNER_TEMP}/gallery-apk/ji-zhang-gallery-only.apk"
+          "${ANDROID_HOME}/build-tools/${ANDROID_BUILD_TOOLS}/apksigner" verify "${RUNNER_TEMP}/gallery-apk/ji-zhang-gallery-only.apk"
+          (cd dist && sha256sum --check SHA256SUMS.txt)
+
       - name: Enable KVM for the API 36 emulator
         run: sudo chmod a+rw /dev/kvm
 
       - name: Capture and validate Android screenshots
+        env:
+          GALLERY_VARIANT: ${{ steps.web.outputs.gallery_variant }}
         uses: ReactiveCircus/android-emulator-runner@5d6e86df22ab11632167a1a6b0c9ab0dc3469586 # v2.36.0
         with:
           api-level: 36

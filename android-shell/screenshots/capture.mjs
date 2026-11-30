@@ -7,10 +7,14 @@ import { inflateSync } from 'node:zlib'
 const destination = 'screenshot-gallery'
 const apkHash = process.env.APK_SHA256
 const revision = process.env.GITHUB_SHA
+const { APK_KIND: apkKind, CAPTURE_MODE: mode } = process.env
+assert.ok(['normal', 'pr-validation', 'gallery-only'].includes(apkKind))
+assert.ok(['all', 'login', 'signed-in'].includes(mode))
 assert.match(apkHash, /^[a-f0-9]{64}$/)
 assert.match(revision, /^[a-f0-9]{40}$/)
+console.log('Android screenshot checkout ' + revision + ' · ' + apkKind + ' APK SHA-256 ' + apkHash)
 
-const adb = (...args) => execFileSync('adb', args, { timeout: 30_000 })
+const adb = (...args) => execFileSync('adb', args, { timeout: 30_000, maxBuffer: 16 * 1024 * 1024 })
 const endpoint = 'http://127.0.0.1:' + process.argv[2]
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 async function until(description, check) {
@@ -33,10 +37,8 @@ const target = await until('the app Android WebView', async () => {
 const socket = new WebSocket(target.webSocketDebuggerUrl)
 const pending = new Map()
 let id = 0
-let dialog
 socket.addEventListener('message', ({ data }) => {
   const message = JSON.parse(data)
-  if (message.method === 'Page.javascriptDialogOpening') dialog = message.params
   pending.get(message.id)?.(message)
 })
 await until('DevTools connection', () => socket.readyState === WebSocket.OPEN)
@@ -110,12 +112,18 @@ async function fill(selector, value, event = 'input') {
   }, selector, value, event))
 }
 
-const captures = []
-const images = new Set()
+const loginManifest = destination + '/login.json'
+const captures = mode === 'signed-in' ? [JSON.parse(await readFile(loginManifest, 'utf8'))] : []
+const images = new Set(captures.map(capture => capture.sha256))
 await mkdir(destination, { recursive: true })
 
 async function png(slug, title, route) {
-  const image = adb('exec-out', 'screencap', '-p')
+  const frame = await until('a new Android framebuffer for ' + slug, () => {
+    const image = adb('exec-out', 'screencap', '-p')
+    const sha256 = createHash('sha256').update(image).digest('hex')
+    return images.has(sha256) ? null : { image, sha256 }
+  })
+  const { image, sha256 } = frame
   assert.equal(image.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
   assert.equal(image.toString('ascii', 12, 16), 'IHDR')
   const width = image.readUInt32BE(16)
@@ -130,12 +138,10 @@ async function png(slug, title, route) {
   }
   const pixels = inflateSync(Buffer.concat(blocks))
   assert.ok(pixels.length >= width * height && new Set(pixels).size > 16, 'Screenshot appears blank')
-  const sha256 = createHash('sha256').update(image).digest('hex')
-  assert.ok(!images.has(sha256), 'Duplicate screenshot for ' + slug)
   images.add(sha256)
   const file = slug + '.png'
   await writeFile(destination + '/' + file, image)
-  captures.push({ file, title, route, width, height, sha256 })
+  captures.push({ file, title, route, width, height, sha256, apkKind, apkHash })
   console.log('Captured ' + file + ' (' + width + '×' + height + ')')
 }
 
@@ -150,31 +156,49 @@ async function shot(slug, title, route, sentinel = headings[route], anchor = 'h1
     const box = element.getBoundingClientRect()
     if (box.top < 0 || box.bottom > innerHeight) throw new Error('Capture anchor is outside the viewport')
   }, anchor)
+  // WebView DOM readiness can precede composition in the Android framebuffer.
+  await delay(250)
   await png(slug, title, route)
 }
 
 async function confirmShot(button, message, slug, title, route) {
   await screen(route, headings[route])
   await selectButton(button)
-  dialog = undefined
   const clicking = evaluate(button => [...document.querySelectorAll('button')]
-    .find(node => node.textContent.trim() === button).click(), button)
+    .find(node => node.textContent.trim() === button).click(), button).then(
+      () => null, error => error)
+  // Capacitor presents window.confirm in an Android AlertDialog. Inspect the
+  // native accessibility tree before reading the framebuffer.
+  const path = '/sdcard/ji-zhang-dialog.xml'
   try {
-    const opened = await until('Android WebView confirmation', () => dialog)
-    assert.equal(opened.type, 'confirm')
-    assert.ok(opened.message.includes(message))
-    // The CDP event precedes composition of the native WebView dialog.
-    await delay(500)
+    await until('native confirmation: ' + message, async () => {
+      await delay(250)
+      try {
+        adb('shell', 'uiautomator', 'dump', path)
+        const xml = adb('shell', 'cat', path).toString()
+        return xml.includes('class="android.widget.TextView"')
+          && xml.includes('text="' + message)
+          && xml.includes('package="com.richardhan.jizhang"')
+      } catch {
+        return false
+      }
+    })
     await png(slug, title, route)
   } finally {
-    if (dialog) await cdp('Page.handleJavaScriptDialog', { accept: false })
-    await clicking
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    const error = await clicking
+    if (error) throw error
   }
 }
 
 try {
-  await cdp('Page.enable')
-  await shot('01-login', '登入與初始設定', '/setup', '使用 Google 登入')
+  if (mode !== 'signed-in') await shot('01-login', '登入與初始設定', '/setup', '使用 Google 登入')
+  if (mode === 'login') {
+    await screen('/setup', '尚未設定 Google 登入')
+    await writeFile(loginManifest, JSON.stringify(captures[0]))
+    socket.close()
+    process.exit(0)
+  }
   assert.ok(await evaluate(() => ![...document.querySelectorAll('button')]
     .find(node => node.textContent.trim() === '使用 Google 登入').disabled),
   'The normal APK has no Google Web client ID. Captured the unconfigured login screen; signed-in capture needs a configured build.')
@@ -267,19 +291,41 @@ try {
   await click('查詢附近場所')
   await shot('32-location-suggestions', '停留後的商家與停車建議', '/location', '範例麵店', 'h2')
 
+  await go('/')
+  await click('選取照片')
+  await shot('33-review-photo', '收據照片和交易核對', '/review', '核對收據照片', 'details summary')
+  await click('確認入帳')
+  await shot('34-review-retry', '待確認清單，寫入結果不明', '/review', '這批已嘗試寫入', 'section [role=status]')
+  await confirmShot('停止重試', '這批可能已入帳', '35-stop-retry-dialog', '停止重試確認', '/review')
+
+  await go('/mail')
+  await fill('#mail-text', '電子發票\n商家：範例茶舖\n發票號碼 AB-11223344\n2026/11/27\n實付 120')
+  await click('讀取郵件')
+  await shot('36-mail-invoice', '郵件，發票候選與付款提醒', '/mail', '付款狀態待核對', 'h2')
+  await click('取消')
+  await fill('#mail-text', '信用卡未成立通知\n特店名稱：範例茶舖\n交易時間：2026/11/27 09:41\n交易金額：NT$ 120')
+  await click('讀取郵件')
+  await shot('37-mail-declined', '郵件，未成立交易', '/mail', '此通知不會新增交易', 'h2')
+
   assert.deepEqual(await evaluate(() => window.galleryFixture.violations), [])
-  assert.equal(captures.length, 32)
+  assert.equal(captures.length, 37)
 } finally {
   socket.close()
 }
 
+if (mode === 'signed-in') {
+  const { unlink } = await import('node:fs/promises')
+  await unlink(loginManifest)
+}
 const device = Object.fromEntries(['ro.product.model', 'ro.build.version.sdk', 'ro.build.fingerprint']
   .map(property => [property, adb('shell', 'getprop', property).toString().trim()]))
 const escape = value => String(value).replace(/[&<>"']/g,
   character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character])
-await writeFile(destination + '/manifest.json', JSON.stringify({ revision, apkHash, device, captures }, null, 2) + '\n')
-const cards = captures.map(({ file, title }) =>
-  `<figure><a href="${file}"><img src="${file}" loading="lazy" alt="${escape(title)}"></a><figcaption>${escape(title)}</figcaption></figure>`).join('\n')
+await writeFile(destination + '/manifest.json', JSON.stringify({ revision, device, captures }, null, 2) + '\n')
+const cards = captures.map(({ file, title, apkKind }) =>
+  `<figure><a href="${file}"><img src="${file}" loading="lazy" alt="${escape(title)}"></a><figcaption>${escape(title)}<br><small>${escape(apkKind)} APK</small></figcaption></figure>`).join('\n')
+const hashes = [...new Set(captures.map(({ apkKind, apkHash }) =>
+  `${apkKind} APK SHA-256 <code>${apkHash}</code>`))].join('<br>')
 await writeFile(destination + '/index.html', `<!doctype html>
 <html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'">
@@ -291,10 +337,10 @@ figure{margin:0;background:white;border-radius:.8rem;overflow:hidden}img{display
 </style>
 <h1>記帳 · Android 截圖</h1>
 <p>${escape(device['ro.product.model'])} · API ${escape(device['ro.build.version.sdk'])} · 範例資料</p>
-<p>Commit <code>${revision}</code><br>APK SHA-256 <code>${apkHash}</code></p>
+<p>Commit <code>${revision}</code><br>${hashes}</p>
 <main>${cards}</main></html>
 `)
 if (process.env.GITHUB_STEP_SUMMARY) {
   const { appendFile } = await import('node:fs/promises')
-  await appendFile(process.env.GITHUB_STEP_SUMMARY, `\n### Android screenshot validation\n\n${captures.length} PNGs captured and validated on ${escape(device['ro.product.model'])}, API ${escape(device['ro.build.version.sdk'])}.\n\nAPK SHA-256: \`${apkHash}\`\n\nImages are uploaded only for private repositories.\n`)
+  await appendFile(process.env.GITHUB_STEP_SUMMARY, `\n### Android screenshot validation\n\n${captures.length} PNGs captured and validated on ${escape(device['ro.product.model'])}, API ${escape(device['ro.build.version.sdk'])}.\n\n${apkKind} APK SHA-256: \`${apkHash}\`\n\nImages are uploaded only for private repositories.\n`)
 }

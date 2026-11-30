@@ -42,6 +42,15 @@
       }
       if (path === sheet + '/values/交易!A2:H') return Response.json({ values: rows })
     }
+    if (url.origin === 'https://sheets.googleapis.com' && path === '/v4/spreadsheets/' + book + ':batchUpdate'
+      && req.method === 'POST') {
+      const body = await req.json()
+      const requests = body.requests
+      if (requests?.length !== 2 || !requests[0]?.addNamedRange || !requests[1]?.appendCells) {
+        return deny('unexpected ledger mutation')
+      }
+      return Response.json({ error: { message: '範例：未收到寫入結果' } }, { status: 503 })
+    }
     if (url.origin === 'https://openrouter.ai' && path === '/api/v1/chat/completions' && req.method === 'POST') {
       const { messages } = await req.json()
       const result = messages.at(-1).content.includes('午餐 180')
@@ -79,6 +88,20 @@
         }
         if (plugin === 'Preferences') return native(plugin, method, options)
         if (plugin === 'BookkeepingSpeech' && method === 'recognize') return { text: '午餐 180' }
+        if (plugin === 'ReceiptPhoto' && method === 'select' && !options.invoice) {
+          const canvas = document.createElement('canvas')
+          canvas.width = 460
+          canvas.height = 230
+          const ctx = canvas.getContext('2d')
+          ctx.fillStyle = '#fffbf1'
+          ctx.fillRect(0, 0, 460, 230)
+          ctx.fillStyle = '#182c20'
+          ctx.font = '26px sans-serif'
+          for (const [i, line] of ['範例茶舖', date, '合計 TWD 120', 'SCREENSHOT FIXTURE'].entries()) {
+            ctx.fillText(line, 26, 42 + i * 49)
+          }
+          return { text: receipt, preview: canvas.toDataURL() }
+        }
         if (plugin === 'VideoReceipt' && method === 'select') return { frames: [receipt, receipt] }
         if (plugin === 'StayLocation') {
           if (method === 'stop') return {}
