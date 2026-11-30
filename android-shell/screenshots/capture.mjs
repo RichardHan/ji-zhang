@@ -192,6 +192,7 @@ async function confirmShot(button, message, slug, title, route) {
 }
 
 try {
+  await cdp('Page.enable')
   if (mode !== 'signed-in') await shot('01-login', '登入與初始設定', '/setup', '使用 Google 登入')
   if (mode === 'login') {
     await screen('/setup', '尚未設定 Google 登入')
