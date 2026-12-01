@@ -1,0 +1,156 @@
+// Installed by DevTools before a reload in the isolated emulator. Never bundled.
+(() => {
+  const book = 'fabricated-gallery-ledger-001'
+  const email = 'gallery@example.invalid'
+  const date = '2026-11-28'
+  const receipt = '商家：範例茶舖\n2026/11/28\n合計 120'
+  const created = date + 'T04:00:00Z'
+  const rows = [
+    [date, 120, '餐飲', '現金', '範例午餐', '支出', created, 'demo-lunch'],
+    [date, 35, '交通', '行動支付', '範例車票', '支出', created, 'demo-train'],
+    [date, 3200, '薪水', '轉帳', '範例收入', '收入', created, 'demo-income'],
+  ]
+  const fixed = Date.parse(created)
+  const NativeDate = Date
+  window.Date = new Proxy(NativeDate, {
+    construct(target, args, newTarget) {
+      return Reflect.construct(target, args.length ? args : [fixed], newTarget)
+    },
+    get(target, property, receiver) {
+      return property === 'now' ? () => fixed : Reflect.get(target, property, receiver)
+    },
+  })
+
+  const violations = []
+  window.galleryFixture = { violations }
+  const deny = (what) => {
+    violations.push(what)
+    throw new Error('Screenshot fixture blocked an unexpected call: ' + what)
+  }
+
+  const localFetch = window.fetch.bind(window)
+  async function fixtureFetch(resource, init) {
+    const req = new Request(resource, init)
+    const url = new URL(req.url)
+    if (url.origin === location.origin) return localFetch(resource, init)
+    const path = decodeURIComponent(url.pathname)
+    if (url.origin === 'https://sheets.googleapis.com' && req.method === 'GET') {
+      const sheet = '/v4/spreadsheets/' + book
+      if (path === sheet) return Response.json({ sheets: [{ properties: { title: '交易', sheetId: 1 } }] })
+      if (path === sheet + '/values/交易!A1:H1') {
+        return Response.json({ values: [['日期', '金額', '類別', '帳戶/付款方式', '備註', '類型', '建立時間', 'id']] })
+      }
+      if (path === sheet + '/values/交易!A2:H') return Response.json({ values: rows })
+    }
+    if (url.origin === 'https://sheets.googleapis.com' && path === '/v4/spreadsheets/' + book + ':batchUpdate'
+      && req.method === 'POST') {
+      const body = await req.json()
+      const requests = body.requests
+      if (requests?.length !== 2 || !requests[0]?.addNamedRange || !requests[1]?.appendCells) {
+        return deny('unexpected ledger mutation')
+      }
+      return Response.json({ error: { message: '範例：未收到寫入結果' } }, { status: 503 })
+    }
+    if (url.origin === 'https://openrouter.ai' && path === '/api/v1/chat/completions' && req.method === 'POST') {
+      const { messages } = await req.json()
+      const result = messages.at(-1).content.includes('午餐 180')
+        ? JSON.stringify({ transactions: [{ date, note: '範例語音午餐', amount: 180, category: '餐飲' }] })
+        : '範例觀察：這個月的主要支出是餐飲與交通。'
+      return Response.json({ choices: [{ message: { content: result } }] })
+    }
+    if (url.origin === 'https://api.openstreetmap.org' && path === '/api/0.6/map.json' && req.method === 'GET') {
+      return Response.json({ elements: [
+        { type: 'node', id: 1, lat: 23.5, lon: 120.5, tags: { amenity: 'restaurant', name: '範例麵店' } },
+        { type: 'node', id: 2, lat: 23.5, lon: 120.5, tags: { amenity: 'parking', fee: 'yes', name: '範例停車場' } },
+      ] })
+    }
+    return deny(req.method + ' ' + url.origin)
+  }
+
+  let signedIn = false
+  const locations = new Map()
+  const wrapped = new WeakSet()
+  function install(cap) {
+    window.fetch = fixtureFetch
+    if (typeof cap?.nativePromise === 'function' && !wrapped.has(cap.nativePromise)) {
+      const native = cap.nativePromise.bind(cap)
+      cap.nativePromise = async (plugin, method, options) => {
+        if (plugin === 'SocialLogin') {
+          if (method === 'initialize' || method === 'refresh') return {}
+          if (method === 'isLoggedIn') return { isLoggedIn: signedIn }
+          if (method === 'login') {
+            signedIn = true
+            return { result: { responseType: 'online', accessToken: { token: 'fixture-token' },
+              profile: { name: '範例使用者', email } } }
+          }
+          if (method === 'getAuthorizationCode') return { accessToken: 'fixture-token' }
+          if (method === 'logout') { signedIn = false; return {} }
+        }
+        if (plugin === 'Preferences') return native(plugin, method, options)
+        if (plugin === 'BookkeepingSpeech' && method === 'recognize') return { text: '午餐 180' }
+        if (plugin === 'ReceiptPhoto' && method === 'select' && !options.invoice) {
+          const canvas = document.createElement('canvas')
+          canvas.width = 460
+          canvas.height = 230
+          const ctx = canvas.getContext('2d')
+          ctx.fillStyle = '#fffbf1'
+          ctx.fillRect(0, 0, 460, 230)
+          ctx.fillStyle = '#182c20'
+          ctx.font = '26px sans-serif'
+          for (const [i, line] of ['範例茶舖', date, '合計 TWD 120', 'SCREENSHOT FIXTURE'].entries()) {
+            ctx.fillText(line, 26, 42 + i * 49)
+          }
+          return { text: receipt, preview: canvas.toDataURL() }
+        }
+        if (plugin === 'VideoReceipt' && method === 'select') return { frames: [receipt, receipt] }
+        if (plugin === 'StayLocation') {
+          if (method === 'stop') return {}
+          if (method === 'start') {
+            const point = (time, offset = 0, speed = 0) => ({
+              time: fixed + time, lat: 23.5, lon: 120.5 + offset / 100000,
+              accuracy: 5, speed, session: options.session,
+            })
+            setTimeout(() => {
+              const position = locations.get('position')
+              if (!position) return deny('missing location listener')
+              position(point(-80000, -145))
+              position(point(-70000, -65, 8))
+              for (let i = 1; i <= 5; i++) position(point(-70000 + i * 10000, -65 + 13 * i, 1.3))
+              for (let i = 0; i < 22; i++) position(point(i * 60000))
+            }, 0)
+            return {}
+          }
+        }
+        return deny(plugin + '.' + method)
+      }
+      wrapped.add(cap.nativePromise)
+    }
+    if (typeof cap?.nativeCallback === 'function' && !wrapped.has(cap.nativeCallback)) {
+      const native = cap.nativeCallback.bind(cap)
+      cap.nativeCallback = (plugin, method, options, callback) => {
+        if (plugin !== 'StayLocation') return native(plugin, method, options, callback)
+        const event = options.eventName
+        if (method === 'addListener') {
+          locations.set(event, callback)
+          return 'gallery-' + event
+        }
+        if (method === 'removeListener') {
+          locations.delete(event)
+          return
+        }
+        return deny(plugin + '.' + method)
+      }
+      wrapped.add(cap.nativeCallback)
+    }
+  }
+
+  // Capacitor installs its native bridge before the module entry point. Support
+  // either ordering relative to the DevTools document-start script.
+  let cap = window.Capacitor
+  Object.defineProperty(window, 'Capacitor', {
+    configurable: true,
+    get: () => cap,
+    set: (value) => { cap = value; install(value) },
+  })
+  install(cap)
+})()

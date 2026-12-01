@@ -1,5 +1,5 @@
 # Debug APK for the Capacitor Android app (Vue app in app/ + shell in android-shell/).
-# Runs on push to main when the app, shell, or this workflow change, and on workflow_dispatch.
+# Runs for app/shell changes on main and PRs, and on workflow_dispatch.
 # Publishes a 14-day Actions artifact only — no GitHub Release.
 name: Android APK build
 
@@ -7,6 +7,12 @@ on:
   push:
     branches:
       - main
+    paths:
+      - 'app/**'
+      - 'android-shell/**'
+      - '.github/workflows/android_apk_build.yml'
+  pull_request:
+    branches: [main]
     paths:
       - 'app/**'
       - 'android-shell/**'
@@ -74,8 +80,8 @@ jobs:
 
       - name: Restore stable debug keystore (fail closed)
         env:
-          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
-          ALLOW_EPHEMERAL: ${{ github.event.inputs.allow_ephemeral_signing == 'true' }}
+          DEBUG_KEYSTORE_B64: ${{ github.event_name != 'pull_request' && secrets.DEBUG_KEYSTORE_B64 || '' }}
+          ALLOW_EPHEMERAL: ${{ github.event_name == 'pull_request' || github.event.inputs.allow_ephemeral_signing == 'true' }}
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.android"
@@ -139,16 +145,20 @@ jobs:
           echo "::error::Official Gradle distribution unavailable after 6 bounded attempts"; exit 1
 
       - name: Test and build web app
+        id: web
         working-directory: app
         env:
           # Optional. Build still succeeds when unset; the app then explains that Google sign-in is not configured.
-          VITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID || secrets.GOOGLE_WEB_CLIENT_ID }}
+          VITE_GOOGLE_WEB_CLIENT_ID: ${{ github.event_name == 'pull_request' && 'emulator-fixture.invalid' || vars.GOOGLE_WEB_CLIENT_ID || secrets.GOOGLE_WEB_CLIENT_ID }}
         run: |
           set -euo pipefail
           npm ci
           npm run typecheck
           npm test
           npm run build
+          if [[ -z "${VITE_GOOGLE_WEB_CLIENT_ID//[[:space:]]/}" ]]; then
+            echo "gallery_variant=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Install JS dependencies and sync Capacitor
         working-directory: android-shell
@@ -218,6 +228,7 @@ jobs:
         run: rm -f "$HOME/.android/debug.keystore"
 
       - name: Upload APK artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ji-zhang-debug-apk
@@ -226,3 +237,49 @@ jobs:
             dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
+
+      - name: Build isolated gallery APK when normal sign-in is disabled
+        if: steps.web.outputs.gallery_variant == 'true'
+        env:
+          VITE_GOOGLE_WEB_CLIENT_ID: emulator-fixture.invalid
+        run: |
+          set -euo pipefail
+          npm --prefix app run build
+          (cd android-shell && npx cap sync android)
+          (cd "${GRADLE_PROJECT}" && ./gradlew --no-daemon :app:assembleDebug)
+          mkdir -p "${RUNNER_TEMP}/gallery-apk"
+          cp "${GRADLE_PROJECT}/app/build/outputs/apk/debug/app-debug.apk" "${RUNNER_TEMP}/gallery-apk/ji-zhang-gallery-only.apk"
+          "${ANDROID_HOME}/build-tools/${ANDROID_BUILD_TOOLS}/apksigner" verify "${RUNNER_TEMP}/gallery-apk/ji-zhang-gallery-only.apk"
+          (cd dist && sha256sum --check SHA256SUMS.txt)
+
+      - name: Enable KVM for the API 36 emulator
+        run: sudo chmod a+rw /dev/kvm
+
+      - name: Capture and validate Android screenshots
+        env:
+          GALLERY_VARIANT: ${{ steps.web.outputs.gallery_variant }}
+        uses: ReactiveCircus/android-emulator-runner@5d6e86df22ab11632167a1a6b0c9ab0dc3469586 # v2.36.0
+        with:
+          api-level: 36
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash android-shell/screenshots/run.sh
+
+      - name: Upload private Android screenshot gallery
+        id: gallery
+        if: github.event.repository.private == true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ji-zhang-android-screenshots
+          path: screenshot-gallery/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Link private gallery
+        if: github.event.repository.private == true
+        env:
+          GALLERY_URL: ${{ steps.gallery.outputs.artifact-url }}
+        run: echo "[Download the Android screenshot gallery](${GALLERY_URL}) and open index.html after extracting it." >> "$GITHUB_STEP_SUMMARY"
