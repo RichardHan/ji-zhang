@@ -222,12 +222,17 @@ function accessibilityText() {
   return [...xml.matchAll(/ text="([^"]*)"/g)].map(match => match[1]).join('\n')
 }
 
-async function png(slug, title, route, expectedText = '') {
+async function png(slug, title, route, expectedText = '', { nativeDialog = false } = {}) {
   const frame = await until('a composed framebuffer for ' + slug, async () => {
-    if (expectedText) {
-      if (!pageRendered(await snapshot(), route, expectedText)) return null
-    } else if ((await snapshot()).placeholder) {
-      return null
+    // window.confirm() blocks the WebView JS thread, so DevTools evaluate would hang
+    // for the duration of a native dialog.
+    if (!nativeDialog) {
+      const seen = await snapshot()
+      if (expectedText) {
+        if (!pageRendered(seen, route, expectedText)) return null
+      } else if (seen.placeholder) {
+        return null
+      }
     }
     const image = adb('exec-out', 'screencap', '-p')
     const sha256 = createHash('sha256').update(image).digest('hex')
@@ -249,12 +254,14 @@ async function png(slug, title, route, expectedText = '') {
   const { width, height, ratio } = framebufferContentRatio(image)
   assert.ok(width >= 360 && height > width, 'Expected portrait Android framebuffer')
   assert.ok(ratio >= 0.005, slug + ' still looks like the 載入中 placeholder (content ratio ' + ratio.toFixed(4) + ')')
-  if (expectedText) {
+  if (!nativeDialog) {
     const seen = await snapshot()
-    assert.ok(pageRendered(seen, route, expectedText),
-      slug + ' was captured without its marker or while 載入中 was still showing: ' + JSON.stringify(seen))
-  } else {
-    assert.ok(!(await snapshot()).placeholder, slug + ' was captured while 載入中 was still showing')
+    if (expectedText) {
+      assert.ok(pageRendered(seen, route, expectedText),
+        slug + ' was captured without its marker or while 載入中 was still showing: ' + JSON.stringify(seen))
+    } else {
+      assert.ok(!seen.placeholder, slug + ' was captured while 載入中 was still showing')
+    }
   }
   images.add(sha256)
   const file = slug + '.png'
@@ -302,7 +309,7 @@ async function confirmShot(button, message, slug, title, route) {
         return false
       }
     })
-    await png(slug, title, route)
+    await png(slug, title, route, '', { nativeDialog: true })
   } finally {
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     const error = await clicking
