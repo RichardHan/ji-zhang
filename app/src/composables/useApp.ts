@@ -19,6 +19,7 @@ import {
 } from '../google/sheets'
 import { missingDraftFields } from '../review'
 import { storage } from '../storage'
+import { normalizeAutoSourceOrder, type AutoAiSource } from '../ai/source-order'
 import type {
   AiProviderId,
   DraftTransaction,
@@ -40,6 +41,7 @@ interface AppState {
   spreadsheetUrl: string
   openRouterKey: string
   aiProvider: AiProviderId
+  autoSourceOrder: AutoAiSource[]
   textModelMode: ModelSelectionMode
   visionModelMode: ModelSelectionMode
   model: string
@@ -63,6 +65,7 @@ function createAppStore() {
     spreadsheetUrl: '',
     openRouterKey: '',
     aiProvider: 'auto',
+    autoSourceOrder: normalizeAutoSourceOrder(null),
     textModelMode: 'auto-free',
     visionModelMode: 'auto-free',
     model: '',
@@ -191,6 +194,7 @@ function createAppStore() {
     state.error = ''
     state.openRouterKey = await storage.getOpenRouterKey()
     state.aiProvider = await storage.getAiProvider()
+    state.autoSourceOrder = await storage.getAutoSourceOrder()
     state.textModelMode = await storage.getTextModelMode()
     state.visionModelMode = await storage.getVisionModelMode()
     state.model = await storage.getModel()
@@ -366,6 +370,7 @@ function createAppStore() {
   async function saveSettings(next: {
     openRouterKey?: string
     aiProvider?: AiProviderId
+    autoSourceOrder?: readonly AutoAiSource[]
     textModelMode?: ModelSelectionMode
     visionModelMode?: ModelSelectionMode
     model?: string
@@ -382,6 +387,11 @@ function createAppStore() {
     if (next.aiProvider !== undefined) {
       state.aiProvider = next.aiProvider
       await storage.setAiProvider(next.aiProvider)
+    }
+    if (next.autoSourceOrder !== undefined) {
+      const order = normalizeAutoSourceOrder(next.autoSourceOrder)
+      await storage.setAutoSourceOrder(order)
+      state.autoSourceOrder = order
     }
     if (next.textModelMode !== undefined) {
       state.textModelMode = next.textModelMode
@@ -421,6 +431,7 @@ function createAppStore() {
     return {
       apiKey: state.openRouterKey,
       aiProvider: state.aiProvider,
+      autoSourceOrder: state.autoSourceOrder,
       textModelMode: state.textModelMode,
       visionModelMode: state.visionModelMode,
       textModel: state.model,

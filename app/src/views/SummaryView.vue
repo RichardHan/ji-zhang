@@ -121,6 +121,7 @@ async function generateInsight() {
       <button class="btn secondary" :disabled="insightLoading || !canAnalyze" @click="generateInsight">
         {{ insightLoading ? '撰寫中…' : insight ? '再寫一次' : '請 AI 寫一段觀察' }}
       </button>
+      <p v-if="canAnalyze && state.aiProvider === 'auto' && state.openRouterKey" class="muted small">依設定順序嘗試。若輪到 OpenRouter，會把本月摘要資料送到雲端免費模型。</p>
       <p v-if="!canAnalyze && state.aiProvider === 'nano'" class="muted small">裝置上的 Gemini Nano 尚未就緒。</p>
       <p v-else-if="!canAnalyze" class="muted small">請先在設定裡下載本機模型或填入 OpenRouter 金鑰（預設會自動選免費模型）。</p>
     </div>

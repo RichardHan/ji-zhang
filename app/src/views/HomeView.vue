@@ -246,7 +246,7 @@ const recent = () => state.transactions.slice(0, 5)
         <p v-if="speechStatus" class="muted small" role="status" style="margin: 0">{{ speechStatus }}</p>
         <p v-if="speechError" class="banner error" role="alert" style="margin: 0">{{ speechError }}</p>
       </template>
-      <p class="muted small" style="margin: 0">{{ (state.aiProvider === 'local' || state.aiProvider === 'nano') ? '文字與所選照片只在裝置上解析。' : state.aiProvider === 'auto' ? '按下解析會優先使用本機模型；本機無法解析時會將文字與所選照片送至 OpenRouter。' : '按下解析會將文字與所選照片送至 OpenRouter。' }}</p>
+      <p class="muted small" style="margin: 0">{{ (state.aiProvider === 'local' || state.aiProvider === 'nano') ? '文字與所選照片只在裝置上解析。' : state.aiProvider === 'auto' ? '按設定的優先順序嘗試；若輪到 OpenRouter，會將文字與所選照片送至雲端，只使用免費模型。' : '按下解析會將文字與所選照片送至 OpenRouter。' }}</p>
       <button class="btn accent block" :disabled="photoReading || speechBusy || parsing || reviewBusy || state.loading || (!prompt.trim() && !photoDataUrl) || !canParse()" @click="parse">
         {{ parsing ? '解析中…' : '解析並預覽' }}
       </button>

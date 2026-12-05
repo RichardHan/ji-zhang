@@ -1,6 +1,7 @@
 import { Preferences } from '@capacitor/preferences'
 import type { AiProviderId, LocalModelId, ModelSelectionMode } from './types'
 import type { SpeechDraft } from './speech'
+import { decodeAutoSourceOrder, normalizeAutoSourceOrder, type AutoAiSource } from './ai/source-order'
 import type { PendingBatch } from './types'
 
 const KEYS = {
@@ -8,6 +9,7 @@ const KEYS = {
   model: 'openrouter_model',
   visionModel: 'openrouter_vision_model',
   aiProvider: 'ai_provider',
+  autoSourceOrder: 'auto_ai_source_order',
   textModelMode: 'text_model_mode',
   visionModelMode: 'vision_model_mode',
   localModelId: 'local_model_id',
@@ -71,6 +73,9 @@ export const storage = {
   setVisionModel: (value: string) => set(KEYS.visionModel, value.trim()),
   getAiProvider: async (): Promise<AiProviderId> => parseProvider(await get(KEYS.aiProvider)),
   setAiProvider: (value: AiProviderId) => set(KEYS.aiProvider, value),
+  getAutoSourceOrder: async () => decodeAutoSourceOrder(await get(KEYS.autoSourceOrder)),
+  setAutoSourceOrder: (value: readonly AutoAiSource[]) =>
+    set(KEYS.autoSourceOrder, JSON.stringify(normalizeAutoSourceOrder(value))),
   getTextModelMode: async (): Promise<ModelSelectionMode> => parseMode(await get(KEYS.textModelMode)),
   setTextModelMode: (value: ModelSelectionMode) => set(KEYS.textModelMode, value),
   getVisionModelMode: async (): Promise<ModelSelectionMode> => parseMode(await get(KEYS.visionModelMode)),
