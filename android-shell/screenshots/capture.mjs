@@ -76,16 +76,33 @@ const headings = {
   '/mail': '匯入 Gmail 郵件', '/video': '影片記帳', '/location': '停留記帳建議',
 }
 
+function snapshot() {
+  return evaluate(() => {
+    const loading = Boolean(document.querySelector('.loading-dots'))
+    const body = document.body.innerText
+    const compact = body.replace(/\s+/g, ' ').trim()
+    return {
+      hash: location.hash,
+      h1: document.querySelector('h1')?.textContent.trim() ?? '',
+      loading,
+      placeholder: loading || compact === '載入中' || compact.startsWith('載入中.') || compact.startsWith('載入中…') || compact.startsWith('載入中 '),
+      text: body.slice(0, 300),
+    }
+  })
+}
+
+function pageRendered(seen, route, text) {
+  return !seen.placeholder && seen.hash === '#' + route
+    && seen.h1 === headings[route] && seen.text.includes(text)
+}
+
 async function screen(route, text) {
   try {
-    await until(route + ' · ' + text, () => evaluate((route, title, text) =>
-      location.hash === '#' + route && document.querySelector('h1')?.textContent.trim() === title
-        && document.body.innerText.includes(text), route, headings[route], text))
+    await until(route + ' · ' + text + ' and the loading placeholder is gone', async () =>
+      pageRendered(await snapshot(), route, text))
   } catch (error) {
-    // Say what the WebView showed instead, so a CI failure is diagnosable from its log alone.
-    const seen = await evaluate(() => ({ hash: location.hash, h1: document.querySelector('h1')?.textContent.trim(),
-      text: document.body.innerText.slice(0, 300) })).catch(() => 'unavailable')
-    console.error('Expected ' + route + ' · ' + headings[route] + ' · ' + text + '; saw ' + JSON.stringify(seen))
+    const seen = await snapshot().catch(() => 'unavailable')
+    console.error('Expected ' + route + ' · ' + headings[route] + ' · ' + text + ' (no 載入中); saw ' + JSON.stringify(seen))
     throw error
   }
 }
@@ -126,18 +143,21 @@ const captures = mode === 'signed-in' ? [JSON.parse(await readFile(loginManifest
 const images = new Set(captures.map(capture => capture.sha256))
 await mkdir(destination, { recursive: true })
 
-async function png(slug, title, route) {
-  const frame = await until('a new Android framebuffer for ' + slug, () => {
-    const image = adb('exec-out', 'screencap', '-p')
-    const sha256 = createHash('sha256').update(image).digest('hex')
-    return images.has(sha256) ? null : { image, sha256 }
-  })
-  const { image, sha256 } = frame
+function paeth(a, b, c) {
+  const p = a + b - c
+  const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c)
+  return pa <= pb && pa <= pc ? a : pb <= pc ? b : c
+}
+
+function framebufferContentRatio(image) {
   assert.equal(image.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
   assert.equal(image.toString('ascii', 12, 16), 'IHDR')
   const width = image.readUInt32BE(16)
   const height = image.readUInt32BE(20)
-  assert.ok(width >= 360 && height > width, 'Expected portrait Android framebuffer')
+  const bitDepth = image[24], colorType = image[25]
+  assert.equal(bitDepth, 8)
+  assert.ok(colorType === 2 || colorType === 6, 'Unexpected screenshot colour type')
+  const bpp = colorType === 6 ? 4 : 3
   const blocks = []
   for (let offset = 8; offset + 12 <= image.length;) {
     const size = image.readUInt32BE(offset)
@@ -145,8 +165,97 @@ async function png(slug, title, route) {
     if (image.toString('ascii', offset + 4, offset + 8) === 'IDAT') blocks.push(image.subarray(offset + 8, offset + 8 + size))
     offset += size + 12
   }
-  const pixels = inflateSync(Buffer.concat(blocks))
-  assert.ok(pixels.length >= width * height && new Set(pixels).size > 16, 'Screenshot appears blank')
+  const data = inflateSync(Buffer.concat(blocks))
+  const stride = width * bpp
+  assert.equal(data.length, height * (stride + 1))
+  const pixels = Buffer.alloc(height * stride)
+  for (let y = 0; y < height; y++) {
+    const filter = data[y * (stride + 1)]
+    const row = data.subarray(y * (stride + 1) + 1, y * (stride + 1) + 1 + stride)
+    const dest = pixels.subarray(y * stride, (y + 1) * stride)
+    const prev = y ? pixels.subarray((y - 1) * stride, y * stride) : null
+    for (let i = 0; i < stride; i++) {
+      const a = i >= bpp ? dest[i - bpp] : 0
+      const b = prev ? prev[i] : 0
+      const c = prev && i >= bpp ? prev[i - bpp] : 0
+      const x = row[i]
+      const val = filter === 0 ? x
+        : filter === 1 ? x + a
+        : filter === 2 ? x + b
+        : filter === 3 ? x + ((a + b) >> 1)
+        : filter === 4 ? x + paeth(a, b, c)
+        : null
+      if (val == null) throw new Error('Unknown PNG filter ' + filter)
+      dest[i] = val & 255
+    }
+  }
+  // Ignore the status and navigation bars; a loading placeholder is almost
+  // only background in the remaining content area (01-login was ~0.07%).
+  const y0 = Math.round(height * 0.08), y1 = height - Math.round(height * 0.12)
+  const counts = new Map()
+  let total = 0
+  for (let y = y0; y < y1; y++) {
+    for (let x = 0; x < width; x += 2) {
+      const i = (y * width + x) * bpp
+      const key = (pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2]
+      counts.set(key, (counts.get(key) ?? 0) + 1)
+      total++
+    }
+  }
+  let mode = 0, modeCount = 0
+  for (const [key, count] of counts) if (count > modeCount) { mode = key; modeCount = count }
+  const mr = mode >> 16, mg = (mode >> 8) & 255, mb = mode & 255
+  let different = 0
+  for (let y = y0; y < y1; y++) {
+    for (let x = 0; x < width; x += 2) {
+      const i = (y * width + x) * bpp
+      if (Math.abs(pixels[i] - mr) > 25 || Math.abs(pixels[i + 1] - mg) > 25 || Math.abs(pixels[i + 2] - mb) > 25) different++
+    }
+  }
+  return { width, height, ratio: different / total }
+}
+
+function accessibilityText() {
+  const path = '/sdcard/ji-zhang-screen.xml'
+  adb('shell', 'uiautomator', 'dump', path)
+  const xml = adb('shell', 'cat', path).toString()
+  return [...xml.matchAll(/ text="([^"]*)"/g)].map(match => match[1]).join('\n')
+}
+
+async function png(slug, title, route, expectedText = '') {
+  const frame = await until('a composed framebuffer for ' + slug, async () => {
+    if (expectedText) {
+      if (!pageRendered(await snapshot(), route, expectedText)) return null
+    } else if ((await snapshot()).placeholder) {
+      return null
+    }
+    const image = adb('exec-out', 'screencap', '-p')
+    const sha256 = createHash('sha256').update(image).digest('hex')
+    if (images.has(sha256)) return null
+    const { ratio } = framebufferContentRatio(image)
+    // Loading placeholder (~0.0007) vs the emptiest real screen (~0.028).
+    if (ratio < 0.005) return null
+    if (expectedText) {
+      try {
+        const text = accessibilityText()
+        if (text.includes('載入中') && !text.includes(expectedText)) return null
+      } catch {
+        // WebView text is not always in the accessibility tree; DOM + density still apply.
+      }
+    }
+    return { image, sha256 }
+  })
+  const { image, sha256 } = frame
+  const { width, height, ratio } = framebufferContentRatio(image)
+  assert.ok(width >= 360 && height > width, 'Expected portrait Android framebuffer')
+  assert.ok(ratio >= 0.005, slug + ' still looks like the 載入中 placeholder (content ratio ' + ratio.toFixed(4) + ')')
+  if (expectedText) {
+    const seen = await snapshot()
+    assert.ok(pageRendered(seen, route, expectedText),
+      slug + ' was captured without its marker or while 載入中 was still showing: ' + JSON.stringify(seen))
+  } else {
+    assert.ok(!(await snapshot()).placeholder, slug + ' was captured while 載入中 was still showing')
+  }
   images.add(sha256)
   const file = slug + '.png'
   await writeFile(destination + '/' + file, image)
@@ -167,7 +276,7 @@ async function shot(slug, title, route, sentinel = headings[route], anchor = 'h1
   }, anchor)
   // WebView DOM readiness can precede composition in the Android framebuffer.
   await delay(250)
-  await png(slug, title, route)
+  await png(slug, title, route, sentinel)
 }
 
 async function confirmShot(button, message, slug, title, route) {
