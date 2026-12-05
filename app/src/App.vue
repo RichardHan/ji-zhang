@@ -5,7 +5,9 @@ import { useApp } from './composables/useApp'
 
 import { receiptPlugin, nativeReceipts, sharedInvoice, sharedMail } from './receiptInput'
 import { isMailShare } from './mail'
-import type { PluginListenerHandle } from '@capacitor/core'
+import { Capacitor, type PluginListenerHandle } from '@capacitor/core'
+import { App as CapacitorApp } from '@capacitor/app'
+import { parseQuickEntryUrl, peekQuick, quickRoute, requestQuick, routeAfterSetup } from './quickEntry'
 
 const { state, hasSheet, hydrate } = useApp()
 const route = useRoute()
@@ -21,9 +23,20 @@ function maybeRedirect() {
   if (needsSetup && route.name !== 'setup') {
     router.replace({ name: 'setup' })
   } else if (!needsSetup && route.name === 'setup') {
-    router.replace({ name: shareRoute.value ?? 'home' })
+    router.replace(routeAfterSetup(shareRoute.value))
   }
 }
+
+// Widget buttons and App Shortcuts open jizhang://add/{photo,voice,manual}. The App
+// plugin retains the event, so a cold-start URL arrives once this listener attaches.
+const urlListener = Capacitor.isNativePlatform() ? CapacitorApp.addListener('appUrlOpen', ({ url }) => {
+  const action = parseQuickEntryUrl(url)
+  if (!action) return
+  requestQuick(action)
+  // Not ready or not set up yet: maybeRedirect() sends the user through setup and
+  // routeAfterSetup() continues with this action afterwards.
+  if (state.ready && state.signedIn && hasSheet.value) void router.push(quickRoute(action))
+}) : undefined
 
 const shareListener = nativeReceipts ? receiptPlugin.addListener('sharedInvoice', (share) => {
   const name = share.mail || isMailShare(share.text ?? '', share.subject) ? 'mail' : 'invoice'
@@ -33,12 +46,15 @@ const shareListener = nativeReceipts ? receiptPlugin.addListener('sharedInvoice'
     void router.push({ name })
   }
 }) : undefined
-onUnmounted(() => { void shareListener?.then((listener: PluginListenerHandle) => listener.remove()) })
+onUnmounted(() => {
+  void shareListener?.then((listener: PluginListenerHandle) => listener.remove())
+  void urlListener?.then((listener: PluginListenerHandle) => listener.remove())
+})
 
 onMounted(async () => {
   await hydrate()
   maybeRedirect()
-  if (shareRoute.value && state.signedIn && hasSheet.value) await router.replace({ name: shareRoute.value })
+  if ((shareRoute.value || peekQuick()) && state.signedIn && hasSheet.value) await router.replace(routeAfterSetup(shareRoute.value))
 })
 
 watch(

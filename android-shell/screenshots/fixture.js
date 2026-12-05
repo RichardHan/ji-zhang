@@ -97,6 +97,8 @@
           if (method === 'logout') { signedIn = false; return {} }
         }
         if (plugin === 'Preferences') return native(plugin, method, options)
+        // Capacitor App plugin: delivers the jizhang://add/... quick-entry deep links.
+        if (plugin === 'App') return native(plugin, method, options)
         // The emulator is x86_64: report on-device AI as unavailable so every run is deterministic
         // and the native LiteRT-LM / AICore code is never started.
         if (plugin === 'LocalAi' && method === 'getStatus') {

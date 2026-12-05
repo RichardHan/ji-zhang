@@ -15,6 +15,13 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // A widget/shortcut deep link (jizhang://add/...) must start the camera or dictation
+        // once. When Android recreates the activity (process death while the camera was open)
+        // or relaunches the task from Recents, drop it so the action does not repeat.
+        boolean fromHistory = (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+        if ((savedInstanceState != null || fromHistory) && QuickEntry.isQuickEntry(getIntent())) {
+            setIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClass(this, MainActivity.class));
+        }
         registerPlugin(LocalAiPlugin.class);
         registerPlugin(BookkeepingSpeechPlugin.class);
         registerPlugin(ReceiptPhotoPlugin.class);
