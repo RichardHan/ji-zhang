@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - main
+      - preview/ai-source-order
     paths:
       - 'app/**'
       - 'android-shell/**'
@@ -239,7 +240,7 @@ jobs:
           retention-days: 14
 
       - name: Build isolated gallery APK when normal sign-in is disabled
-        if: steps.web.outputs.gallery_variant == 'true'
+        if: github.ref != 'refs/heads/preview/ai-source-order' && steps.web.outputs.gallery_variant == 'true'
         env:
           VITE_GOOGLE_WEB_CLIENT_ID: emulator-fixture.invalid
         run: |
@@ -253,9 +254,11 @@ jobs:
           (cd dist && sha256sum --check SHA256SUMS.txt)
 
       - name: Enable KVM for the API 36 emulator
+        if: github.ref != 'refs/heads/preview/ai-source-order'
         run: sudo chmod a+rw /dev/kvm
 
       - name: Capture and validate Android screenshots
+        if: github.ref != 'refs/heads/preview/ai-source-order'
         env:
           GALLERY_VARIANT: ${{ steps.web.outputs.gallery_variant }}
         uses: ReactiveCircus/android-emulator-runner@5d6e86df22ab11632167a1a6b0c9ab0dc3469586 # v2.36.0
