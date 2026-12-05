@@ -43,7 +43,7 @@ async function submit() {
   <div class="page">
     <h1 class="page-title">手動記帳</h1>
     <p class="page-sub">填寫一筆交易，檢查後再寫入試算表。</p>
-    <div v-if="fromShortcut" class="banner ok" role="status">從桌面捷徑開啟手動輸入。</div>
+    <div v-if="fromShortcut" class="banner ok" role="status" style="margin-bottom: 12px">從桌面捷徑開啟手動輸入。</div>
     <div v-if="error" class="banner error">{{ error }}</div>
     <div class="card">
       <TransactionForm v-model="draft" submit-label="檢查這筆記錄" :disabled="reviewBusy || state.loading" @submit="submit" @cancel="router.back()" />
