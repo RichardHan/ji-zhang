@@ -26,14 +26,23 @@ Android system account selection and permission prompts are outside this
 offline gallery. The app's own Android WebView confirmation dialogs are
 included.
 
+## Quick-entry deep links
+
+The home-screen widget and the launcher App Shortcuts open `jizhang://add/photo`,
+`jizhang://add/voice` and `jizhang://add/manual`. At the end of the run the
+harness sends each one with `adb shell am start -a android.intent.action.VIEW`
+to the running app (warm start) and captures the screen it lands on with the
+fixture camera and speech results (`38-quick-voice`, `39-quick-photo`,
+`40-quick-manual`). The launcher widget itself is not captured.
+
 ## Screen inventory
 
 | Route | App screen and implemented states | Gallery |
 | --- | --- | --- |
 | `/setup` | Google sign-in, missing configuration, signed-in sheet chooser, link or create sheet, errors | Fresh setup, signed-in sheet chooser |
-| `/` | AI text input, missing key, speech result/error, recent ledger rows, receipt camera/file actions and feature shortcuts | Without key, with key, dictation result |
-| `/add` | Manual expense/income form and field validation | Expense, income |
-| `/review` | Empty list, draft per source, inline edit, skip, duplicate and missing-field warnings, photo details, confirmation result and uncertain-write retry | Empty, manual draft, editor, AI draft, photo, retry state and stop-retry confirmation |
+| `/` | AI text input, missing key, speech result/error, recent ledger rows, receipt camera/file actions and feature shortcuts | Without key, with key, dictation result, 錄音記帳 opened from the quick-entry deep link |
+| `/add` | Manual expense/income form and field validation | Expense, income, opened from the 手動輸入 quick-entry deep link |
+| `/review` | Empty list, draft per source, inline edit, skip, duplicate and missing-field warnings, photo details, confirmation result and uncertain-write retry | Empty, manual draft, editor, AI draft, photo, retry state and stop-retry confirmation, 拍照記帳 opened from the quick-entry deep link |
 | `/list` | Ledger search, empty results, edit form, delete confirmation, refresh error | Populated, edit, delete confirmation, no matches |
 | `/summary` | Month navigation, empty/populated category chart, optional AI observation and errors | Populated, AI observation, empty |
 | `/settings` | Account, linked sheet, create/replace/disconnect sheet, key/model/custom model, saved notice and errors | Existing settings, disconnect and create confirmations, saved |

@@ -8,6 +8,7 @@ import { bookkeepingSpeech, canUseBookkeepingSpeech } from '../speech'
 import ReceiptPhotoInput from '../components/ReceiptPhotoInput.vue'
 import { Capacitor } from '@capacitor/core'
 import { storage } from '../storage'
+import { pendingQuick, takeQuick } from '../quickEntry'
 
 const { state, reviewBook, reviewBusy, pendingBatches, stageDrafts, aiSettings } = useApp()
 const router = useRouter()
@@ -25,6 +26,7 @@ const speechBusy = computed(() => listening.value || restoring.value)
 const usedVoice = ref(false)
 const speechStatus = ref('')
 const speechError = ref('')
+const quickNotice = ref('')
 const pendingCount = computed(() => pendingBatches.value.reduce((total, batch) => total + batch.drafts.length, 0))
 let restoredDraftId: string | null = null
 let removeRestoreListener: (() => Promise<void>) | undefined
@@ -123,6 +125,25 @@ async function dictate() {
   }
 }
 
+// 錄音記帳 from the home-screen widget, App Shortcut or jizhang://add/voice. The
+// PendingIntent only opens the app; dictation starts here, in the foreground, through
+// the same Android system speech flow as the 「使用語音輸入」 button.
+watch(
+  () => [pendingQuick.value, restoring.value, reviewBook.value, state.loading, parsing.value] as const,
+  () => {
+    if (restoring.value || !reviewBook.value || state.loading || parsing.value || listening.value) return
+    if (!takeQuick('voice')) return
+    if (!canUseBookkeepingSpeech) {
+      quickNotice.value = ''
+      speechError.value = '這台裝置無法使用 Android 語音辨識，請改用鍵盤輸入。'
+      return
+    }
+    quickNotice.value = '從桌面捷徑開啟錄音記帳：說完會先轉成文字，可修改後再按「解析並預覽」。'
+    void dictate()
+  },
+  { immediate: true },
+)
+
 onMounted(async () => {
   localReady.value = await hasAnyLocalReady({
     aiProvider: state.aiProvider,
@@ -212,6 +233,7 @@ const recent = () => state.transactions.slice(0, 5)
       下載本機模型或貼上金鑰（預設會自動選免費模型）。
     </div>
     <div v-if="parseError" class="banner error">{{ parseError }}</div>
+    <div v-if="quickNotice" class="banner ok" role="status">{{ quickNotice }}</div>
     <p><router-link to="/review">待確認清單（{{ pendingCount }} 筆）</router-link></p>
 
     <div class="card stack ai-box">

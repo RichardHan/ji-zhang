@@ -437,8 +437,25 @@ try {
   await click('讀取郵件')
   await shot('37-mail-declined', '郵件，未成立交易', '/mail', '此通知不會新增交易', 'h2')
 
+  // Home-screen widget / App Shortcut landing screens. Both open these deep links on the
+  // running app (warm start); Capacitor's App plugin forwards them to Vue Router.
+  const deepLink = action => adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW',
+    '-d', 'jizhang://add/' + action, 'com.richardhan.jizhang')
+  deepLink('voice')
+  await until('quick-entry dictation transcript', () => evaluate(() =>
+    document.querySelector('#ai-transaction-input')?.value === '午餐 180'))
+  await shot('38-quick-voice', '桌面捷徑，錄音記帳', '/', '從桌面捷徑開啟錄音記帳', '#ai-transaction-input')
+  await go('/review')
+  const photoBatches = await evaluate(() => document.querySelectorAll('details').length)
+  deepLink('photo')
+  await until('quick-entry receipt in review', () => evaluate(count =>
+    location.hash === '#/review' && document.querySelectorAll('details').length > count, photoBatches))
+  await shot('39-quick-photo', '桌面捷徑，拍照記帳後核對', '/review', '核對收據照片', 'section:last-of-type details summary')
+  deepLink('manual')
+  await shot('40-quick-manual', '桌面捷徑，手動輸入', '/add', '從桌面捷徑開啟手動輸入')
+
   assert.deepEqual(await evaluate(() => window.galleryFixture.violations), [])
-  assert.equal(captures.length, 37)
+  assert.equal(captures.length, 40)
 } finally {
   socket.close()
 }

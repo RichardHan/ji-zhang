@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the 拾帳 icon. Same deep links as the home-screen widget buttons. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_photo"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_photo"
+        android:shortcutShortLabel="@string/quick_photo"
+        android:shortcutLongLabel="@string/quick_photo_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="jizhang://add/photo"
+            android:targetPackage="com.richardhan.jizhang"
+            android:targetClass="com.richardhan.jizhang.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="quick_voice"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_voice"
+        android:shortcutShortLabel="@string/quick_voice"
+        android:shortcutLongLabel="@string/quick_voice_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="jizhang://add/voice"
+            android:targetPackage="com.richardhan.jizhang"
+            android:targetClass="com.richardhan.jizhang.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="quick_manual"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_manual"
+        android:shortcutShortLabel="@string/quick_manual"
+        android:shortcutLongLabel="@string/quick_manual_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="jizhang://add/manual"
+            android:targetPackage="com.richardhan.jizhang"
+            android:targetClass="com.richardhan.jizhang.MainActivity" />
+    </shortcut>
+</shortcuts>
