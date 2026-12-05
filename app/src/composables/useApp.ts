@@ -19,6 +19,7 @@ import {
 } from '../google/sheets'
 import { missingDraftFields } from '../review'
 import { storage } from '../storage'
+import { normalizeAutoSourceOrder, type AutoAiSource } from '../ai/source-order'
 import type {
   AiProviderId,
   DraftTransaction,
@@ -40,6 +41,7 @@ interface AppState {
   spreadsheetUrl: string
   openRouterKey: string
   aiProvider: AiProviderId
+  autoSourceOrder: AutoAiSource[]
   textModelMode: ModelSelectionMode
   visionModelMode: ModelSelectionMode
   model: string
@@ -63,6 +65,7 @@ function createAppStore() {
     spreadsheetUrl: '',
     openRouterKey: '',
     aiProvider: 'auto',
+    autoSourceOrder: normalizeAutoSourceOrder(null),
     textModelMode: 'auto-free',
     visionModelMode: 'auto-free',
     model: '',
@@ -191,7 +194,7 @@ function createAppStore() {
     state.error = ''
     reviewError.value = ''
     // Local Preferences reads are independent; start them together instead of
-    // 15+ sequential round-trips before the first frame can paint.
+    // 16+ sequential round-trips before the first frame can paint.
     const pendingResult = storage.getPendingBatches().then(
       (batches) => ({ batches, error: '' as string }),
       () => ({
@@ -202,6 +205,7 @@ function createAppStore() {
     const [
       openRouterKey,
       aiProvider,
+      autoSourceOrder,
       textModelMode,
       visionModelMode,
       model,
@@ -219,6 +223,7 @@ function createAppStore() {
     ] = await Promise.all([
       storage.getOpenRouterKey(),
       storage.getAiProvider(),
+      storage.getAutoSourceOrder(),
       storage.getTextModelMode(),
       storage.getVisionModelMode(),
       storage.getModel(),
@@ -236,6 +241,7 @@ function createAppStore() {
     ])
     state.openRouterKey = openRouterKey
     state.aiProvider = aiProvider
+    state.autoSourceOrder = autoSourceOrder
     state.textModelMode = textModelMode
     state.visionModelMode = visionModelMode
     state.model = model
@@ -408,6 +414,7 @@ function createAppStore() {
   async function saveSettings(next: {
     openRouterKey?: string
     aiProvider?: AiProviderId
+    autoSourceOrder?: readonly AutoAiSource[]
     textModelMode?: ModelSelectionMode
     visionModelMode?: ModelSelectionMode
     model?: string
@@ -424,6 +431,11 @@ function createAppStore() {
     if (next.aiProvider !== undefined) {
       state.aiProvider = next.aiProvider
       await storage.setAiProvider(next.aiProvider)
+    }
+    if (next.autoSourceOrder !== undefined) {
+      const order = normalizeAutoSourceOrder(next.autoSourceOrder)
+      await storage.setAutoSourceOrder(order)
+      state.autoSourceOrder = order
     }
     if (next.textModelMode !== undefined) {
       state.textModelMode = next.textModelMode
@@ -463,6 +475,7 @@ function createAppStore() {
     return {
       apiKey: state.openRouterKey,
       aiProvider: state.aiProvider,
+      autoSourceOrder: state.autoSourceOrder,
       textModelMode: state.textModelMode,
       visionModelMode: state.visionModelMode,
       textModel: state.model,

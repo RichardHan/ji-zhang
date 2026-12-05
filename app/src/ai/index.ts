@@ -2,6 +2,7 @@ import type { AiProviderId, LocalModelId, ModelSelectionMode } from '../types'
 import { LocalProvider } from './local'
 import { OpenRouterProvider, type OpenRouterSettings } from './openrouter'
 import type { MonthInsightInput, ParseResult } from './types'
+import { runAutoSources, type AutoAiSource } from './source-order'
 
 export type {
   ParseResult,
@@ -25,6 +26,7 @@ export interface ResolveOptions extends OpenRouterSettings {
   aiProvider: AiProviderId
   localModelId: LocalModelId
   enableNanoFallback: boolean
+  autoSourceOrder?: readonly AutoAiSource[]
 }
 
 function openRouter(settings: OpenRouterSettings): OpenRouterProvider {
@@ -65,29 +67,11 @@ async function runChain<T>(
     throw new Error('本機模型尚未下載，且 Gemini Nano 不可用。請先到設定下載本機模型，或改用「自動」模式。')
   }
 
-  // Auto order: Local LiteRT-LM -> Gemini Nano (no-download AICore) -> OpenRouter (auto-free)
-  let lastLocalErr: unknown = null
-  if (await litert.isAvailable()) {
-    try {
-      return await run(litert)
-    } catch (err) {
-      lastLocalErr = err
-    }
-  }
-  if (settings.enableNanoFallback && (await nano.isAvailable())) {
-    try {
-      return await run(nano)
-    } catch (err) {
-      lastLocalErr = err
-    }
-  }
-  if (await cloud.isAvailable()) {
-    return run(cloud)
-  }
-  if (lastLocalErr) {
-    throw lastLocalErr instanceof Error ? lastLocalErr : new Error(String(lastLocalErr))
-  }
-  throw new Error('本機模型與 Gemini Nano 尚未就緒，也還沒有設定 OpenRouter 金鑰。')
+  return runAutoSources(settings.autoSourceOrder, settings.enableNanoFallback, {
+    local: { isAvailable: () => litert.isAvailable(), run: () => run(litert) },
+    nano: { isAvailable: () => nano.isAvailable(), run: () => run(nano) },
+    openrouter: { isAvailable: () => cloud.isAvailable(), run: () => run(cloud) },
+  })
 }
 
 export async function parseText(settings: ResolveOptions, input: string): Promise<ParseResult> {

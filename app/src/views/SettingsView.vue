@@ -14,12 +14,37 @@ import {
   type LocalAiStatus,
 } from '../ai'
 import type { AiProviderId, LocalModelId, ModelSelectionMode } from '../types'
+import { AUTO_SOURCE_LABELS, DEFAULT_AUTO_SOURCE_ORDER } from '../ai/source-order'
 
 const { state, reviewBusy, saveSettings, signOut, disconnectSheet, changeSheet, configError } = useApp()
 const router = useRouter()
 
 const keyInput = ref(state.openRouterKey)
 const providerInput = ref<AiProviderId>(state.aiProvider)
+const autoSourceOrder = ref([...state.autoSourceOrder])
+const orderMessage = ref('')
+const orderSaving = ref(false)
+
+function moveAiSource(index: number, offset: -1 | 1) {
+  const order = [...autoSourceOrder.value]
+  const target = index + offset
+  if (target < 0 || target >= order.length) return
+  ;[order[index], order[target]] = [order[target], order[index]]
+  autoSourceOrder.value = order
+  orderMessage.value = ''
+}
+
+async function saveAiSourceOrder() {
+  orderSaving.value = true
+  try {
+    await saveSettings({ autoSourceOrder: autoSourceOrder.value })
+    orderMessage.value = '已儲存來源順序。'
+  } catch {
+    orderMessage.value = '順序未儲存，請再試一次。'
+  } finally {
+    orderSaving.value = false
+  }
+}
 const textMode = ref<ModelSelectionMode>(state.textModelMode)
 const visionMode = ref<ModelSelectionMode>(state.visionModelMode)
 const textModel = ref(state.model)
@@ -163,6 +188,7 @@ async function save() {
   await saveSettings({
     openRouterKey: keyInput.value.trim(),
     aiProvider: providerInput.value,
+    autoSourceOrder: autoSourceOrder.value,
     textModelMode: textMode.value,
     visionModelMode: visionMode.value,
     model: textModel.value.trim(),
@@ -304,13 +330,35 @@ async function onDownloadNano() {
     <div class="card stack" style="margin-top: 16px">
       <strong>AI 來源</strong>
       <p class="muted small">
-        預設「自動」順序：本機 LiteRT-LM（已下載時）→ 裝置內建 Gemini Nano → OpenRouter（自動選免費模型）。要使用指定的雲端模型，請選「OpenRouter」。
+        「自動」會照你排的順序嘗試。手動選來源時不受排序影響。
       </p>
       <div class="seg source-options">
         <button type="button" :class="{ active: providerInput === 'auto' }" @click="providerInput = 'auto'">自動</button>
         <button type="button" :class="{ active: providerInput === 'openrouter' }" @click="providerInput = 'openrouter'">OpenRouter</button>
         <button type="button" :class="{ active: providerInput === 'local' }" @click="providerInput = 'local'">本機（離線）</button>
         <button type="button" :class="{ active: providerInput === 'nano' }" @click="providerInput = 'nano'">Gemini Nano</button>
+      </div>
+      <div v-if="providerInput === 'auto'" class="stack" aria-label="自動模式來源順序">
+        <strong>自動模式優先順序</strong>
+        <p class="muted small">從上往下，只試到第一個成功。試到 OpenRouter 時會把輸入送到雲端，只選免費模型。</p>
+        <ol class="stack" style="margin: 0; padding-inline-start: 24px">
+          <li v-for="(source, index) in autoSourceOrder" :key="source">
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px">
+              <span>{{ AUTO_SOURCE_LABELS[source] }}<small v-if="source === 'nano' && !enableNanoFallback">（已停用）</small></span>
+              <div style="display: flex; gap: 4px">
+                <button type="button" class="btn ghost" :aria-label="`將${AUTO_SOURCE_LABELS[source]}往上移`"
+                  :disabled="orderSaving || index === 0" @click="moveAiSource(index, -1)">↑</button>
+                <button type="button" class="btn ghost" :aria-label="`將${AUTO_SOURCE_LABELS[source]}往下移`"
+                  :disabled="orderSaving || index === autoSourceOrder.length - 1" @click="moveAiSource(index, 1)">↓</button>
+              </div>
+            </div>
+          </li>
+        </ol>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap">
+          <button type="button" class="btn secondary" :disabled="orderSaving" @click="saveAiSourceOrder">儲存順序</button>
+          <button type="button" class="btn ghost" :disabled="orderSaving" @click="autoSourceOrder = [...DEFAULT_AUTO_SOURCE_ORDER]; orderMessage = ''">還原預設</button>
+        </div>
+        <p v-if="orderMessage" class="small" role="status">{{ orderMessage }}</p>
       </div>
     </div>
 

@@ -351,6 +351,15 @@ try {
   await fill('input[type=password]', 'fixture-token')
   await click('儲存 AI 設定')
   await shot('07-settings-saved', 'AI 設定已儲存', '/settings', '已儲存。', 'input[type=password]')
+  await shot('07a-settings-source-order', '自動模式來源順序', '/settings', '自動模式優先順序', '[aria-label="自動模式來源順序"]')
+  await evaluate(() => {
+    const label = [...document.querySelectorAll('label')].find(node => node.textContent.includes('測試資料'))
+    const select = label?.querySelector('select')
+    if (!select) throw new Error('Missing model comparison sample-mode select')
+    select.value = 'voice'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await shot('07b-settings-voice-compare', '模型比較，語音逐字稿', '/settings', '比較用逐字稿', 'textarea[placeholder="說一段話，或貼上逐字稿"]')
 
   await go('/review')
   await shot('08-review-empty', '待確認清單，無記錄', '/review', '沒有待確認的記錄。')
@@ -438,7 +447,7 @@ try {
   await shot('37-mail-declined', '郵件，未成立交易', '/mail', '此通知不會新增交易', 'h2')
 
   assert.deepEqual(await evaluate(() => window.galleryFixture.violations), [])
-  assert.equal(captures.length, 37)
+  assert.equal(captures.length, 39)
 } finally {
   socket.close()
 }
