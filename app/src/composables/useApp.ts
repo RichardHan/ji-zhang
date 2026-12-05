@@ -189,41 +189,83 @@ function createAppStore() {
 
   async function hydrate(): Promise<void> {
     state.error = ''
-    state.openRouterKey = await storage.getOpenRouterKey()
-    state.aiProvider = await storage.getAiProvider()
-    state.textModelMode = await storage.getTextModelMode()
-    state.visionModelMode = await storage.getVisionModelMode()
-    state.model = await storage.getModel()
-    state.visionModel = await storage.getVisionModel()
-    state.localModelId = await storage.getLocalModelId()
-    state.wifiOnlyDownload = await storage.getWifiOnlyDownload()
-    state.enableNanoFallback = await storage.getEnableNanoFallback()
-    state.paidFailureFallbackToFree = await storage.getPaidFailureFallbackToFree()
-    state.spreadsheetId = await storage.getSpreadsheetId()
-    state.spreadsheetUrl = await storage.getSpreadsheetUrl()
-    const email = await storage.getEmail()
-    if (email) {
-      state.profile = {
-        email,
-        name: await storage.getName(),
-        imageUrl: await storage.getImageUrl(),
-      }
-    }
-    state.signedIn = await isGoogleSignedIn()
     reviewError.value = ''
-    try {
-      queued.value = await storage.getPendingBatches()
-    } catch {
-      reviewError.value = '無法讀取裝置上的待確認清單，未覆蓋現有資料。'
-    }
-    if (state.signedIn && state.spreadsheetId) {
+    // Local Preferences reads are independent; start them together instead of
+    // 15+ sequential round-trips before the first frame can paint.
+    const pendingResult = storage.getPendingBatches().then(
+      (batches) => ({ batches, error: '' as string }),
+      () => ({
+        batches: [] as PendingBatch[],
+        error: '無法讀取裝置上的待確認清單，未覆蓋現有資料。',
+      }),
+    )
+    const [
+      openRouterKey,
+      aiProvider,
+      textModelMode,
+      visionModelMode,
+      model,
+      visionModel,
+      localModelId,
+      wifiOnlyDownload,
+      enableNanoFallback,
+      paidFailureFallbackToFree,
+      spreadsheetId,
+      spreadsheetUrl,
+      email,
+      name,
+      imageUrl,
+      pending,
+    ] = await Promise.all([
+      storage.getOpenRouterKey(),
+      storage.getAiProvider(),
+      storage.getTextModelMode(),
+      storage.getVisionModelMode(),
+      storage.getModel(),
+      storage.getVisionModel(),
+      storage.getLocalModelId(),
+      storage.getWifiOnlyDownload(),
+      storage.getEnableNanoFallback(),
+      storage.getPaidFailureFallbackToFree(),
+      storage.getSpreadsheetId(),
+      storage.getSpreadsheetUrl(),
+      storage.getEmail(),
+      storage.getName(),
+      storage.getImageUrl(),
+      pendingResult,
+    ])
+    state.openRouterKey = openRouterKey
+    state.aiProvider = aiProvider
+    state.textModelMode = textModelMode
+    state.visionModelMode = visionModelMode
+    state.model = model
+    state.visionModel = visionModel
+    state.localModelId = localModelId
+    state.wifiOnlyDownload = wifiOnlyDownload
+    state.enableNanoFallback = enableNanoFallback
+    state.paidFailureFallbackToFree = paidFailureFallbackToFree
+    state.spreadsheetId = spreadsheetId
+    state.spreadsheetUrl = spreadsheetUrl
+    state.profile = email ? { email, name, imageUrl } : null
+    // Cached email is the optimistic signed-in hint so routing can skip the
+    // setup page without waiting for the live Google session check.
+    state.signedIn = Boolean(email)
+    reviewError.value = pending.error
+    if (!pending.error) queued.value = pending.batches
+    state.ready = true
+
+    const signedIn = await isGoogleSignedIn()
+    state.signedIn = signedIn
+    if (signedIn && state.spreadsheetId) {
       try {
         await refreshTransactions()
       } catch (err) {
         state.error = err instanceof Error ? err.message : String(err)
       }
+    } else if (!signedIn) {
+      state.transactions = []
+      listedBook.value = null
     }
-    state.ready = true
   }
 
   async function signIn(): Promise<void> {

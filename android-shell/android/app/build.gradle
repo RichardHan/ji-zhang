@@ -13,8 +13,10 @@ android {
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // Phone-only APK (Samsung S26 Ultra and other arm64 devices). Drops the
         // LiteRT-LM x86_64 native libs so the artifact stays well under the 100 MB CI cap.
+        // CI's emulator screenshot job is x86_64, so it builds a separate, throw-away APK
+        // with -Pjizhang.abis=x86_64. The APK users install never passes that property.
         ndk {
-            abiFilters 'arm64-v8a'
+            abiFilters.addAll((findProperty('jizhang.abis') ?: 'arm64-v8a').toString().split(','))
         }
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
