@@ -71,15 +71,23 @@ async function evaluate(fn, ...args) {
 }
 
 const headings = {
-  '/setup': '記帳', '/': '記一筆', '/add': '手動記帳', '/review': '待確認入帳',
+  '/setup': '拾帳', '/': '記一筆', '/add': '手動記帳', '/review': '待確認入帳',
   '/list': '明細', '/summary': '月報', '/settings': '設定', '/invoice': '匯入電子發票／收據',
   '/mail': '匯入 Gmail 郵件', '/video': '影片記帳', '/location': '停留記帳建議',
 }
 
 async function screen(route, text) {
-  await until(route + ' · ' + text, () => evaluate((route, title, text) =>
-    location.hash === '#' + route && document.querySelector('h1')?.textContent.trim() === title
-      && document.body.innerText.includes(text), route, headings[route], text))
+  try {
+    await until(route + ' · ' + text, () => evaluate((route, title, text) =>
+      location.hash === '#' + route && document.querySelector('h1')?.textContent.trim() === title
+        && document.body.innerText.includes(text), route, headings[route], text))
+  } catch (error) {
+    // Say what the WebView showed instead, so a CI failure is diagnosable from its log alone.
+    const seen = await evaluate(() => ({ hash: location.hash, h1: document.querySelector('h1')?.textContent.trim(),
+      text: document.body.innerText.slice(0, 300) })).catch(() => 'unavailable')
+    console.error('Expected ' + route + ' · ' + headings[route] + ' · ' + text + '; saw ' + JSON.stringify(seen))
+    throw error
+  }
 }
 
 async function go(route, text = headings[route]) {
@@ -332,13 +340,13 @@ const hashes = [...new Set(captures.map(({ apkKind, apkHash }) =>
 await writeFile(destination + '/index.html', `<!doctype html>
 <html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<title>記帳 · Android 截圖</title>
+<title>拾帳 · Android 截圖</title>
 <style>
 body{font:1rem system-ui;margin:0 auto;padding:1rem;max-width:75rem;background:#f5f6f8;color:#17212b}
 code{overflow-wrap:anywhere}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem}
 figure{margin:0;background:white;border-radius:.8rem;overflow:hidden}img{display:block;width:100%;height:auto}figcaption{padding:.8rem}
 </style>
-<h1>記帳 · Android 截圖</h1>
+<h1>拾帳 · Android 截圖</h1>
 <p>${escape(device['ro.product.model'])} · API ${escape(device['ro.build.version.sdk'])} · 範例資料</p>
 <p>Commit <code>${revision}</code><br>${hashes}</p>
 <main>${cards.join('\n')}</main></html>
