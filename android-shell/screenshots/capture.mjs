@@ -289,9 +289,13 @@ async function shot(slug, title, route, sentinel = headings[route], anchor = 'h1
 async function confirmShot(button, message, slug, title, route) {
   await screen(route, headings[route])
   await selectButton(button)
-  const clicking = evaluate(button => [...document.querySelectorAll('button')]
-    .find(node => node.textContent.trim() === button).click(), button).then(
-      () => null, error => error)
+  // window.confirm() blocks the WebView until the dialog is dismissed, so the
+  // click is queued and Runtime.evaluate can return immediately.
+  await evaluate(button => {
+    const target = [...document.querySelectorAll('button')].find(node => node.textContent.trim() === button)
+    if (!target) throw new Error('Missing button ' + button)
+    setTimeout(() => target.click(), 0)
+  }, button)
   // Capacitor presents window.confirm in an Android AlertDialog. Inspect the
   // native accessibility tree before reading the framebuffer.
   const path = '/sdcard/ji-zhang-dialog.xml'
@@ -312,8 +316,6 @@ async function confirmShot(button, message, slug, title, route) {
     await png(slug, title, route, '', { nativeDialog: true })
   } finally {
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-    const error = await clicking
-    if (error) throw error
   }
 }
 
