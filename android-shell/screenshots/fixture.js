@@ -51,6 +51,16 @@
       }
       return Response.json({ error: { message: '範例：未收到寫入結果' } }, { status: 503 })
     }
+    if (url.origin === 'https://openrouter.ai' && path === '/api/v1/models' && req.method === 'GET') {
+      return Response.json({ data: [
+        { id: 'fixture/free-text:free', name: '範例免費文字模型', pricing: { prompt: '0', completion: '0' },
+          architecture: { input_modalities: ['text'] }, context_length: 32768 },
+        { id: 'fixture/free-vision:free', name: '範例免費視覺模型', pricing: { prompt: '0', completion: '0' },
+          architecture: { input_modalities: ['text', 'image'] }, context_length: 32768 },
+        { id: 'fixture/paid-vision', name: '範例付費視覺模型', pricing: { prompt: '0.000001', completion: '0.000002' },
+          architecture: { input_modalities: ['text', 'image'] }, context_length: 32768 },
+      ] })
+    }
     if (url.origin === 'https://openrouter.ai' && path === '/api/v1/chat/completions' && req.method === 'POST') {
       const { messages } = await req.json()
       const result = messages.at(-1).content.includes('午餐 180')
@@ -87,6 +97,16 @@
           if (method === 'logout') { signedIn = false; return {} }
         }
         if (plugin === 'Preferences') return native(plugin, method, options)
+        // The emulator is x86_64: report on-device AI as unavailable so every run is deterministic
+        // and the native LiteRT-LM / AICore code is never started.
+        if (plugin === 'LocalAi' && method === 'getStatus') {
+          return {
+            available: false, downloading: false, downloadProgress: 0, reason: '範例：模擬器不提供本機模型。',
+            backend: '', modelId: options?.modelId ?? 'gemma-4-e2b', modelName: '範例本機模型', modelPath: '',
+            downloadedBytes: 0, totalBytes: 2588147712, freeStorageBytes: 0,
+            nanoStatus: 'unavailable', nanoModelName: '',
+          }
+        }
         if (plugin === 'BookkeepingSpeech' && method === 'recognize') return { text: '午餐 180' }
         if (plugin === 'ReceiptPhoto' && method === 'select' && !options.invoice) {
           const canvas = document.createElement('canvas')

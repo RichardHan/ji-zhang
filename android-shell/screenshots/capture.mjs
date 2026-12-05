@@ -8,7 +8,7 @@ const destination = 'screenshot-gallery'
 const apkHash = process.env.APK_SHA256
 const revision = process.env.GITHUB_SHA
 const { APK_KIND: apkKind, CAPTURE_MODE: mode } = process.env
-assert.ok(['normal', 'pr-validation', 'gallery-only'].includes(apkKind))
+assert.ok(['normal', 'emulator', 'pr-validation', 'gallery-only'].includes(apkKind))
 assert.ok(['all', 'login', 'signed-in'].includes(mode))
 assert.match(apkHash, /^[a-f0-9]{64}$/)
 assert.match(revision, /^[a-f0-9]{40}$/)
@@ -71,15 +71,41 @@ async function evaluate(fn, ...args) {
 }
 
 const headings = {
-  '/setup': '記帳', '/': '記一筆', '/add': '手動記帳', '/review': '待確認入帳',
+  '/setup': '拾帳', '/': '記一筆', '/add': '手動記帳', '/review': '待確認入帳',
   '/list': '明細', '/summary': '月報', '/settings': '設定', '/invoice': '匯入電子發票／收據',
   '/mail': '匯入 Gmail 郵件', '/video': '影片記帳', '/location': '停留記帳建議',
 }
 
+function snapshot() {
+  return evaluate(() => {
+    const loading = Boolean(document.querySelector('.loading-dots'))
+    const body = document.body.innerText
+    const compact = body.replace(/\s+/g, ' ').trim()
+    return {
+      hash: location.hash,
+      h1: document.querySelector('h1')?.textContent.trim() ?? '',
+      loading,
+      placeholder: loading || compact === '載入中' || compact.startsWith('載入中.') || compact.startsWith('載入中…') || compact.startsWith('載入中 '),
+      text: body,
+      preview: body.slice(0, 300),
+    }
+  })
+}
+
+function pageRendered(seen, route, text) {
+  return !seen.placeholder && seen.hash === '#' + route
+    && seen.h1 === headings[route] && seen.text.includes(text)
+}
+
 async function screen(route, text) {
-  await until(route + ' · ' + text, () => evaluate((route, title, text) =>
-    location.hash === '#' + route && document.querySelector('h1')?.textContent.trim() === title
-      && document.body.innerText.includes(text), route, headings[route], text))
+  try {
+    await until(route + ' · ' + text + ' and the loading placeholder is gone', async () =>
+      pageRendered(await snapshot(), route, text))
+  } catch (error) {
+    const seen = await snapshot().catch(() => 'unavailable')
+    console.error('Expected ' + route + ' · ' + headings[route] + ' · ' + text + ' (no 載入中); saw ' + JSON.stringify({ hash: seen.hash, h1: seen.h1, loading: seen.loading, placeholder: seen.placeholder, preview: seen.preview }))
+    throw error
+  }
 }
 
 async function go(route, text = headings[route]) {
@@ -118,18 +144,21 @@ const captures = mode === 'signed-in' ? [JSON.parse(await readFile(loginManifest
 const images = new Set(captures.map(capture => capture.sha256))
 await mkdir(destination, { recursive: true })
 
-async function png(slug, title, route) {
-  const frame = await until('a new Android framebuffer for ' + slug, () => {
-    const image = adb('exec-out', 'screencap', '-p')
-    const sha256 = createHash('sha256').update(image).digest('hex')
-    return images.has(sha256) ? null : { image, sha256 }
-  })
-  const { image, sha256 } = frame
+function paeth(a, b, c) {
+  const p = a + b - c
+  const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c)
+  return pa <= pb && pa <= pc ? a : pb <= pc ? b : c
+}
+
+function framebufferContentRatio(image) {
   assert.equal(image.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
   assert.equal(image.toString('ascii', 12, 16), 'IHDR')
   const width = image.readUInt32BE(16)
   const height = image.readUInt32BE(20)
-  assert.ok(width >= 360 && height > width, 'Expected portrait Android framebuffer')
+  const bitDepth = image[24], colorType = image[25]
+  assert.equal(bitDepth, 8)
+  assert.ok(colorType === 2 || colorType === 6, 'Unexpected screenshot colour type')
+  const bpp = colorType === 6 ? 4 : 3
   const blocks = []
   for (let offset = 8; offset + 12 <= image.length;) {
     const size = image.readUInt32BE(offset)
@@ -137,8 +166,104 @@ async function png(slug, title, route) {
     if (image.toString('ascii', offset + 4, offset + 8) === 'IDAT') blocks.push(image.subarray(offset + 8, offset + 8 + size))
     offset += size + 12
   }
-  const pixels = inflateSync(Buffer.concat(blocks))
-  assert.ok(pixels.length >= width * height && new Set(pixels).size > 16, 'Screenshot appears blank')
+  const data = inflateSync(Buffer.concat(blocks))
+  const stride = width * bpp
+  assert.equal(data.length, height * (stride + 1))
+  const pixels = Buffer.alloc(height * stride)
+  for (let y = 0; y < height; y++) {
+    const filter = data[y * (stride + 1)]
+    const row = data.subarray(y * (stride + 1) + 1, y * (stride + 1) + 1 + stride)
+    const dest = pixels.subarray(y * stride, (y + 1) * stride)
+    const prev = y ? pixels.subarray((y - 1) * stride, y * stride) : null
+    for (let i = 0; i < stride; i++) {
+      const a = i >= bpp ? dest[i - bpp] : 0
+      const b = prev ? prev[i] : 0
+      const c = prev && i >= bpp ? prev[i - bpp] : 0
+      const x = row[i]
+      const val = filter === 0 ? x
+        : filter === 1 ? x + a
+        : filter === 2 ? x + b
+        : filter === 3 ? x + ((a + b) >> 1)
+        : filter === 4 ? x + paeth(a, b, c)
+        : null
+      if (val == null) throw new Error('Unknown PNG filter ' + filter)
+      dest[i] = val & 255
+    }
+  }
+  // Ignore the status and navigation bars; a loading placeholder is almost
+  // only background in the remaining content area (01-login was ~0.07%).
+  const y0 = Math.round(height * 0.08), y1 = height - Math.round(height * 0.12)
+  const counts = new Map()
+  let total = 0
+  for (let y = y0; y < y1; y++) {
+    for (let x = 0; x < width; x += 2) {
+      const i = (y * width + x) * bpp
+      const key = (pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2]
+      counts.set(key, (counts.get(key) ?? 0) + 1)
+      total++
+    }
+  }
+  let mode = 0, modeCount = 0
+  for (const [key, count] of counts) if (count > modeCount) { mode = key; modeCount = count }
+  const mr = mode >> 16, mg = (mode >> 8) & 255, mb = mode & 255
+  let different = 0
+  for (let y = y0; y < y1; y++) {
+    for (let x = 0; x < width; x += 2) {
+      const i = (y * width + x) * bpp
+      if (Math.abs(pixels[i] - mr) > 25 || Math.abs(pixels[i + 1] - mg) > 25 || Math.abs(pixels[i + 2] - mb) > 25) different++
+    }
+  }
+  return { width, height, ratio: different / total }
+}
+
+function accessibilityText() {
+  const path = '/sdcard/ji-zhang-screen.xml'
+  adb('shell', 'uiautomator', 'dump', path)
+  const xml = adb('shell', 'cat', path).toString()
+  return [...xml.matchAll(/ text="([^"]*)"/g)].map(match => match[1]).join('\n')
+}
+
+async function png(slug, title, route, expectedText = '', { nativeDialog = false } = {}) {
+  const frame = await until('a composed framebuffer for ' + slug, async () => {
+    // window.confirm() blocks the WebView JS thread, so DevTools evaluate would hang
+    // for the duration of a native dialog.
+    if (!nativeDialog) {
+      const seen = await snapshot()
+      if (expectedText) {
+        if (!pageRendered(seen, route, expectedText)) return null
+      } else if (seen.placeholder) {
+        return null
+      }
+    }
+    const image = adb('exec-out', 'screencap', '-p')
+    const sha256 = createHash('sha256').update(image).digest('hex')
+    if (images.has(sha256)) return null
+    const { ratio } = framebufferContentRatio(image)
+    // Loading placeholder (~0.0007) vs the emptiest real screen (~0.028).
+    if (ratio < 0.005) return null
+    if (expectedText) {
+      try {
+        const text = accessibilityText()
+        if (text.includes('載入中') && !text.includes(expectedText)) return null
+      } catch {
+        // WebView text is not always in the accessibility tree; DOM + density still apply.
+      }
+    }
+    return { image, sha256 }
+  })
+  const { image, sha256 } = frame
+  const { width, height, ratio } = framebufferContentRatio(image)
+  assert.ok(width >= 360 && height > width, 'Expected portrait Android framebuffer')
+  assert.ok(ratio >= 0.005, slug + ' still looks like the 載入中 placeholder (content ratio ' + ratio.toFixed(4) + ')')
+  if (!nativeDialog) {
+    const seen = await snapshot()
+    if (expectedText) {
+      assert.ok(pageRendered(seen, route, expectedText),
+        slug + ' was captured without its marker or while 載入中 was still showing: ' + JSON.stringify(seen))
+    } else {
+      assert.ok(!seen.placeholder, slug + ' was captured while 載入中 was still showing')
+    }
+  }
   images.add(sha256)
   const file = slug + '.png'
   await writeFile(destination + '/' + file, image)
@@ -159,15 +284,19 @@ async function shot(slug, title, route, sentinel = headings[route], anchor = 'h1
   }, anchor)
   // WebView DOM readiness can precede composition in the Android framebuffer.
   await delay(250)
-  await png(slug, title, route)
+  await png(slug, title, route, sentinel)
 }
 
 async function confirmShot(button, message, slug, title, route) {
   await screen(route, headings[route])
   await selectButton(button)
-  const clicking = evaluate(button => [...document.querySelectorAll('button')]
-    .find(node => node.textContent.trim() === button).click(), button).then(
-      () => null, error => error)
+  // window.confirm() blocks the WebView until the dialog is dismissed, so the
+  // click is queued and Runtime.evaluate can return immediately.
+  await evaluate(button => {
+    const target = [...document.querySelectorAll('button')].find(node => node.textContent.trim() === button)
+    if (!target) throw new Error('Missing button ' + button)
+    setTimeout(() => target.click(), 0)
+  }, button)
   // Capacitor presents window.confirm in an Android AlertDialog. Inspect the
   // native accessibility tree before reading the framebuffer.
   const path = '/sdcard/ji-zhang-dialog.xml'
@@ -185,11 +314,9 @@ async function confirmShot(button, message, slug, title, route) {
         return false
       }
     })
-    await png(slug, title, route)
+    await png(slug, title, route, '', { nativeDialog: true })
   } finally {
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-    const error = await clicking
-    if (error) throw error
   }
 }
 
@@ -215,15 +342,24 @@ try {
   await shot('02-choose-sheet', '已登入，選擇試算表', '/setup', '範例使用者')
   await fill('input[placeholder^="https://docs.google.com"]', 'fabricated-gallery-ledger-001')
   await click('使用這張表')
-  await shot('03-home-without-key', '記一筆，尚未設定 AI', '/', '還沒有 OpenRouter 金鑰')
+  await shot('03-home-without-key', '記一筆，尚未設定 AI', '/', '目前選擇的 AI 來源尚未就緒')
 
   await go('/settings')
   await shot('04-settings', '帳號、試算表及 AI 設定', '/settings', '範例使用者')
   await confirmShot('解除連結', '解除目前的試算表', '05-disconnect-dialog', '解除連結確認', '/settings')
   await confirmShot('新建一張表', '新建一張', '06-create-sheet-dialog', '建立試算表確認', '/settings')
   await fill('input[type=password]', 'fixture-token')
-  await click('儲存金鑰與模型')
+  await click('儲存 AI 設定')
   await shot('07-settings-saved', 'AI 設定已儲存', '/settings', '已儲存。', 'input[type=password]')
+  await shot('07a-settings-source-order', '自動模式來源順序', '/settings', '自動模式優先順序', '[aria-label="自動模式來源順序"]')
+  await evaluate(() => {
+    const label = [...document.querySelectorAll('label')].find(node => node.textContent.includes('測試資料'))
+    const select = label?.querySelector('select')
+    if (!select) throw new Error('Missing model comparison sample-mode select')
+    select.value = 'voice'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await shot('07b-settings-voice-compare', '模型比較，語音逐字稿', '/settings', '比較用逐字稿', 'textarea[placeholder="說一段話，或貼上逐字稿"]')
 
   await go('/review')
   await shot('08-review-empty', '待確認清單，無記錄', '/review', '沒有待確認的記錄。')
@@ -311,7 +447,7 @@ try {
   await shot('37-mail-declined', '郵件，未成立交易', '/mail', '此通知不會新增交易', 'h2')
 
   assert.deepEqual(await evaluate(() => window.galleryFixture.violations), [])
-  assert.equal(captures.length, 37)
+  assert.equal(captures.length, 39)
 } finally {
   socket.close()
 }
@@ -332,17 +468,17 @@ const hashes = [...new Set(captures.map(({ apkKind, apkHash }) =>
 await writeFile(destination + '/index.html', `<!doctype html>
 <html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<title>記帳 · Android 截圖</title>
+<title>拾帳 · Android 截圖</title>
 <style>
 body{font:1rem system-ui;margin:0 auto;padding:1rem;max-width:75rem;background:#f5f6f8;color:#17212b}
 code{overflow-wrap:anywhere}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem}
 figure{margin:0;background:white;border-radius:.8rem;overflow:hidden}img{display:block;width:100%;height:auto}figcaption{padding:.8rem}
 </style>
-<h1>記帳 · Android 截圖</h1>
+<h1>拾帳 · Android 截圖</h1>
 <p>${escape(device['ro.product.model'])} · API ${escape(device['ro.build.version.sdk'])} · 範例資料</p>
 <p>Commit <code>${revision}</code><br>${hashes}</p>
 <main>${cards.join('\n')}</main></html>
 `)
 if (process.env.GITHUB_STEP_SUMMARY) {
-  await appendFile(process.env.GITHUB_STEP_SUMMARY, `\n### Android screenshot validation\n\n${captures.length} PNGs captured and validated on ${escape(device['ro.product.model'])}, API ${escape(device['ro.build.version.sdk'])}.\n\n${apkKind} APK SHA-256: \`${apkHash}\`\n\nImages are uploaded only for private repositories.\n`)
+  await appendFile(process.env.GITHUB_STEP_SUMMARY, `\n### Android screenshot validation\n\n${captures.length} PNGs captured and validated on ${escape(device['ro.product.model'])}, API ${escape(device['ro.build.version.sdk'])}.\n\n${apkKind} APK SHA-256: \`${apkHash}\`\n\nThe PNGs are uploaded as the \`ji-zhang-android-screenshots\` artifact and, for public repositories, shown inline below. They contain fabricated fixture data only.\n`)
 }

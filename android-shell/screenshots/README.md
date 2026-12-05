@@ -58,12 +58,32 @@ and a state-specific visible text marker before reading the Android
 framebuffer. It verifies dimensions, decodability, and that screenshots are
 neither blank nor exact duplicates.
 
-GitHub Actions job summaries have no private inline attachment hosting.
-Relative image links into an artifact ZIP do not provide an inline contact
-sheet. For private repositories the workflow uploads a separate 14-day gallery
-artifact and links it from the authenticated run summary. GitHub requires
-repository access to download artifacts from a private repository.
-RichardHan/ji-zhang is public, so CI validates the images on the runner and
-omits the gallery upload. The private preview on this repository is to use
-the same capture command in an authorized emulator workspace and open the
-generated index there.
+GitHub Actions job summaries strip `data:` URIs and cannot inline files from
+an artifact ZIP, so CI does two things:
+
+- It always uploads the gallery as the 14-day `ji-zhang-android-screenshots`
+  artifact and links it from the run summary.
+- For public repositories only, a separate `publish-screenshots` job (the only
+  job with `contents: write`) copies the PNGs and `manifest.json` into
+  `runs/<run id>/` on an orphan `ci-screenshots` branch and writes an inline
+  thumbnail grid, with each screen name, to the run's Summary page using
+  `raw.githubusercontent.com` URLs. The branch keeps only the newest 6 runs and is
+  force-pushed as a single commit on every publish, so it cannot grow without
+  bound. Pull requests from forks and Dependabot do not publish (their token is
+  read-only).
+
+Because those images are publicly readable, they must only ever contain the
+fabricated data in `fixture.js`. The emulator has no network, every outside
+request is answered by the fixture (or fails the run), and the publish job
+refuses to run if the artifact holds anything other than PNGs, `manifest.json`
+and `index.html`. Never add a screen that shows real ledger data, keys or tokens.
+
+## Emulator APK
+
+The downloadable phone APK is `arm64-v8a` only (LiteRT-LM native libraries
+would push an all-ABI APK over the 100 MB cap), but the CI emulator is
+`x86_64`. The workflow therefore builds a second, throw-away APK from the same
+source with `-Pjizhang.abis=x86_64` and installs that for the screenshots; the
+manifest labels it `emulator`. The phone APK is asserted to contain only
+`arm64-v8a` libraries. On the emulator the app installs and runs, but on-device
+local AI is not exercised.
