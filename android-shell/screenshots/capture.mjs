@@ -223,14 +223,14 @@ try {
   await shot('02-choose-sheet', '已登入，選擇試算表', '/setup', '範例使用者')
   await fill('input[placeholder^="https://docs.google.com"]', 'fabricated-gallery-ledger-001')
   await click('使用這張表')
-  await shot('03-home-without-key', '記一筆，尚未設定 AI', '/', '還沒有 OpenRouter 金鑰')
+  await shot('03-home-without-key', '記一筆，尚未設定 AI', '/', '目前選擇的 AI 來源尚未就緒')
 
   await go('/settings')
   await shot('04-settings', '帳號、試算表及 AI 設定', '/settings', '範例使用者')
   await confirmShot('解除連結', '解除目前的試算表', '05-disconnect-dialog', '解除連結確認', '/settings')
   await confirmShot('新建一張表', '新建一張', '06-create-sheet-dialog', '建立試算表確認', '/settings')
   await fill('input[type=password]', 'fixture-token')
-  await click('儲存金鑰與模型')
+  await click('儲存 AI 設定')
   await shot('07-settings-saved', 'AI 設定已儲存', '/settings', '已儲存。', 'input[type=password]')
 
   await go('/review')
