@@ -3,7 +3,13 @@ set -euo pipefail
 
 # Lock down guest egress before installing or starting the app. A rootable AOSP
 # image is required; losing either firewall is a hard failure.
-adb root
+# adbd can still be settling right after boot, so retry the root restart a few times.
+for attempt in 1 2 3 4 5; do
+  adb wait-for-device
+  if adb root; then break; fi
+  [[ "$attempt" -lt 5 ]] || exit 1
+  sleep 5
+done
 adb wait-for-device
 for firewall in iptables ip6tables; do
   adb shell "$firewall -I OUTPUT 1 ! -o lo -j REJECT"
