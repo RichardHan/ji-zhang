@@ -3,6 +3,8 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { LocalProvider, type CatalogModel, type ModelKind, type ParseResult } from '../ai'
 import type { AiProvider } from '../ai/types'
 import { OpenRouterProvider } from '../ai/openrouter'
+import { resizeImageDataUrl } from '../ai/parse'
+import { bookkeepingSpeech, canUseBookkeepingSpeech } from '../speech'
 import type { LocalModelId } from '../types'
 import ModelPicker from './ModelPicker.vue'
 
@@ -21,7 +23,27 @@ interface Row {
   seconds?: string
   result?: ParseResult
 }
-const kind = ref<ModelKind>('text')
+const sampleMode = ref<ModelKind | 'voice'>('text')
+const kind = computed<ModelKind>(() => sampleMode.value === 'vision' ? 'vision' : 'text')
+const transcript = ref('')
+const listening = ref(false)
+const speechError = ref('')
+
+async function dictate() {
+  if (!canUseBookkeepingSpeech || listening.value || running.value) return
+  speechError.value = ''
+  listening.value = true
+  try {
+    const { text } = await bookkeepingSpeech.recognize({})
+    if (!mounted) return
+    if (text?.trim()) transcript.value = text.trim()
+    else speechError.value = '未取得語音文字，原有內容未變更。'
+  } catch (err) {
+    if (mounted) speechError.value = err instanceof Error ? err.message : '無法使用語音輸入，請貼上逐字稿。'
+  } finally {
+    listening.value = false
+  }
+}
 const input = ref('昨天午餐 120 元付現金，今天搭車 80 元刷信用卡。')
 const custom = ref(false)
 const customText = ref(props.textModel)
@@ -36,7 +58,7 @@ const running = ref(false)
 const error = ref('')
 let mounted = true
 onUnmounted(() => { mounted = false })
-watch([kind, input, custom, customId, file, () => props.apiKey], () => {
+watch([sampleMode, input, transcript, custom, customId, file, () => props.apiKey], () => {
   if (!running.value) rows.value = []
 })
 
@@ -78,7 +100,8 @@ function cloud(model?: string) {
 }
 
 async function compare() {
-  if (running.value) return
+  const textSample = (sampleMode.value === 'voice' ? transcript.value : input.value).trim()
+  if (running.value || listening.value || (kind.value === 'text' && !textSample) || (custom.value && !customId.value)) return
   running.value = true
   error.value = ''
   const task = kind.value
@@ -93,7 +116,7 @@ async function compare() {
   }
   rows.value = candidates.map(({title, choice}) => ({title, choice, status: '等待中'}))
   try {
-    const sample = task === 'vision' ? await receiptData() : input.value.trim()
+    const sample = task === 'vision' ? await resizeImageDataUrl(await receiptData(), 1280, 0.85) : textSample
     for (const [index, candidate] of candidates.entries()) {
       if (!mounted) break
       const row = rows.value[index]
@@ -138,21 +161,32 @@ watch(rows, () => { selection.value = '' })
 <template>
   <section class="stack">
     <h3>比較記帳模型</h3>
-    <fieldset :disabled="running" class="stack compare-input">
+    <fieldset :disabled="running || listening" class="stack compare-input">
       <label>測試資料
-        <select v-model="kind">
+        <select v-model="sampleMode">
           <option value="text">記帳文字</option>
           <option value="vision">收據照片</option>
+          <option value="voice">一段語音</option>
         </select>
       </label>
-      <label v-if="kind === 'text'">比較用文字<textarea v-model="input" rows="2" /></label>
+      <label v-if="sampleMode === 'text'">比較用文字<textarea v-model="input" rows="2" /></label>
+      <template v-else-if="sampleMode === 'voice'">
+        <p class="muted small">由手機的語音辨識服務先轉成文字。各模型分析同一份逐字稿，不接收錄音，也不比較轉錄品質。語音辨識服務是否使用網路，依手機設定而定。</p>
+        <button v-if="canUseBookkeepingSpeech" type="button" class="btn ghost" @click="dictate">
+          {{ listening ? '辨識中…' : '使用語音輸入' }}
+        </button>
+        <p v-else class="muted small">這個裝置不支援 App 內的語音輸入，可以貼上逐字稿。</p>
+        <label>比較用逐字稿<textarea v-model="transcript" rows="3" placeholder="說一段話，或貼上逐字稿" /></label>
+        <p v-if="speechError" role="alert">{{ speechError }}</p>
+      </template>
       <label v-else>使用範例收據（午餐 120 元），或選取自己的照片
         <input type="file" accept="image/*" @change="file = ($event.target as HTMLInputElement).files?.[0]" />
       </label>
+      <p v-if="sampleMode === 'vision'" class="muted small">使用同一張圖比較；不支援圖片或未就緒的來源會顯示原因，不改用文字。</p>
       <label class="check-row"><input type="checkbox" v-model="custom" /> 同時比較指定的 OpenRouter 模型</label>
       <ModelPicker v-if="custom" v-model="customId" :kind="kind" :models="catalog" />
-      <p class="muted small">同一份資料會交給Gemma、Gemini Nano、Qwen 及 OpenRouter。指定付費模型可能計費。比較結果不會寫入帳本。</p>
-      <button class="btn ghost" :disabled="running || (kind === 'text' && !input.trim()) || (custom && !customId)" @click="compare">
+      <p class="muted small">測試內容會送給已就緒的來源；填有 API 金鑰時也會送到 OpenRouter。勾選指定付費模型可能計費。比較結果不會寫入帳本。</p>
+      <button class="btn ghost" :disabled="running || listening || (kind === 'text' && !(sampleMode === 'voice' ? transcript : input).trim()) || (custom && !customId)" @click="compare">
         {{ running ? '比較中…' : '開始比較' }}
       </button>
     </fieldset>

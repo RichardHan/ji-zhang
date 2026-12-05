@@ -1,6 +1,8 @@
 """Run against the app dev server with Python Playwright and Chrome."""
+import base64
 import json
 import sys
+from os import environ
 
 from playwright.sync_api import expect, sync_playwright
 from voice_source_browser import AUTH_MODULE
@@ -24,6 +26,15 @@ def scenario(browser, url):
     calls, sheets = [], []
     page.route("**/src/google/auth.ts*", lambda r: r.fulfill(content_type="text/javascript", body=AUTH_MODULE))
     page.route("**/src/ai/local-plugin.ts*", lambda r: r.fulfill(content_type="text/javascript", body=LOCAL_MODULE))
+    page.route("**/src/speech.ts*", lambda r: r.fulfill(content_type="text/javascript", body="""
+        export const canUseBookkeepingSpeech = true
+        export const bookkeepingSpeech = {
+            recognize: async (options) => {
+                window.speechCalls.push(options)
+                return {text: '車票 350'}
+            }
+        }
+    """))
     page.route("https://sheets.googleapis.com/**", lambda r: (sheets.append(r.request.method), r.fulfill(json={"values": []})))
     models = [{"id": name, "pricing": {"prompt": price, "completion": price},
                "architecture": {"input_modalities": ["text", "image"]}}
@@ -39,6 +50,7 @@ def scenario(browser, url):
     page.route("**/api/v1/chat/completions", complete)
     page.add_init_script("""
         window.localCalls = []
+        window.speechCalls = []
         for(const [k,v] of Object.entries({spreadsheet_id:'fixture',google_email:'test@example.test',
           openrouter_api_key:'fixture'})) localStorage.setItem('CapacitorStorage.'+k,v)
     """)
@@ -61,6 +73,16 @@ def scenario(browser, url):
     assert [c["runtime"] for c in page.evaluate("window.localCalls")] == ["nano"]
     page.goto(url + "/#/settings")
     panel.get_by_label("測試資料").select_option("vision")
+    upload = page.evaluate("""() => {
+        const canvas = document.createElement('canvas')
+        canvas.width = 1800
+        canvas.height = 900
+        canvas.getContext('2d').fillText('Mock receipt', 40, 40)
+        return canvas.toDataURL().split(',')[1]
+    }""")
+    panel.locator('input[type=file]').set_input_files(
+        {"name": "fixture.png", "mimeType": "image/png", "buffer": base64.b64decode(upload)}
+    )
     panel.get_by_role("checkbox").check()
     panel.locator(".picker-toggle").click()
     panel.locator(".model-item").filter(has_text="test/custom").click()
@@ -70,7 +92,7 @@ def scenario(browser, url):
     expect(panel.get_by_text("模擬失敗")).to_be_visible()
     assert [c["runtime"] for c in page.evaluate("window.localCalls.slice(1)")] == ["litert", "nano", "litert"]
     image = calls[1]["messages"][-1]["content"][1]["image_url"]["url"]
-    assert image.startswith("data:image/png;base64,")
+    assert image.startswith("data:image/jpeg;base64,")
     assert calls[2]["messages"][-1]["content"][1]["image_url"]["url"] == image
     assert all(c["imageBase64"] == image.split(",")[1] for c in page.evaluate("window.localCalls.slice(1)"))
     assert [c["model"] for c in calls] == ["test/free:free", "test/free:free", "test/custom"]
@@ -82,12 +104,29 @@ def scenario(browser, url):
     expect(panel.get_by_text("裝置上的 Gemini Nano 尚未就緒", exact=False)).to_be_visible()
     expect(panel.get_by_text("回應模型 test/custom-resolved")).to_be_visible()
     assert set(sheets) <= {"GET"}
-    print("PASS text and image comparisons, failed local model, custom selection and save")
+    panel.get_by_label("測試資料").select_option("voice")
+    expect(panel.get_by_text("各模型分析同一份逐字稿", exact=False)).to_be_visible()
+    expect(panel.get_by_role("button", name="開始比較")).to_be_disabled()
+    panel.get_by_role("checkbox").uncheck()
+    panel.get_by_role("button", name="使用語音輸入").click()
+    transcript = panel.get_by_label("比較用逐字稿")
+    expect(transcript).to_have_value("車票 350")
+    transcript.fill("車票 390 現金")
+    page.evaluate("window.nanoUnavailable = false; window.failQwen = false; window.localCalls = []")
+    panel.get_by_role("button", name="開始比較").click()
+    expect(panel.get_by_text("回應模型 test/free:free-resolved")).to_be_visible()
+    assert page.evaluate("window.speechCalls") == [{}]
+    assert [c["prompt"] for c in page.evaluate("window.localCalls")] == ["車票 390 現金"] * 3
+    assert calls[-1]["messages"][-1]["content"] == "車票 390 現金"
+    assert set(sheets) <= {"GET"}
+    print("PASS text, identical resized image, edited voice transcript, failed local model, custom selection and save")
     page.close()
 
 
 if __name__ == "__main__":
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(channel="chrome")
+        chromium = environ.get("CHROMIUM_EXECUTABLE")
+        browser = (playwright.chromium.launch(executable_path=chromium) if chromium
+                   else playwright.chromium.launch(channel="chrome"))
         scenario(browser, sys.argv[1])
         browser.close()

@@ -93,7 +93,7 @@ beforeEach(async (t) => {
 })
 
 const getters = [
-  'getOpenRouterKey', 'getAiProvider', 'getTextModelMode', 'getVisionModelMode',
+  'getOpenRouterKey', 'getAiProvider', 'getAutoSourceOrder', 'getTextModelMode', 'getVisionModelMode',
   'getModel', 'getVisionModel', 'getLocalModelId', 'getWifiOnlyDownload',
   'getEnableNanoFallback', 'getPaidFailureFallbackToFree', 'getSpreadsheetId',
   'getSpreadsheetUrl', 'getEmail', 'getName', 'getImageUrl', 'getPendingBatches',
@@ -147,7 +147,7 @@ test('storage reads run together and first paint does not wait for the Google se
   assert.equal(app.state.profile.email, 'alice@example.test')
   assert.ok(readyAt - started < 250, `ready took ${readyAt - started}ms; expected about one storage round-trip`)
   assert.ok(delay.overlapMs() < 250, `storage getters spanned ${delay.overlapMs()}ms; expected parallel ~40ms, not 16×40ms`)
-  assert.equal(delay.starts.length, 16)
+  assert.equal(delay.starts.length, 17)
   const sessionReleased = performance.now()
   assert.ok(sessionReleased >= readyAt)
   loginWait.resolve()
@@ -156,7 +156,7 @@ test('storage reads run together and first paint does not wait for the Google se
   console.log(JSON.stringify({
     readyMs: Math.round(readyAt - started),
     storageSpanMs: Math.round(delay.overlapMs()),
-    sequentialEstimateMs: 16 * 40,
+    sequentialEstimateMs: 17 * 40,
   }))
 })
 
