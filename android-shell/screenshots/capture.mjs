@@ -344,5 +344,5 @@ figure{margin:0;background:white;border-radius:.8rem;overflow:hidden}img{display
 <main>${cards.join('\n')}</main></html>
 `)
 if (process.env.GITHUB_STEP_SUMMARY) {
-  await appendFile(process.env.GITHUB_STEP_SUMMARY, `\n### Android screenshot validation\n\n${captures.length} PNGs captured and validated on ${escape(device['ro.product.model'])}, API ${escape(device['ro.build.version.sdk'])}.\n\n${apkKind} APK SHA-256: \`${apkHash}\`\n\nThe PNGs are uploaded as the `ji-zhang-android-screenshots` artifact and, for public repositories, shown inline below. They contain fabricated fixture data only.\n`)
+  await appendFile(process.env.GITHUB_STEP_SUMMARY, `\n### Android screenshot validation\n\n${captures.length} PNGs captured and validated on ${escape(device['ro.product.model'])}, API ${escape(device['ro.build.version.sdk'])}.\n\n${apkKind} APK SHA-256: \`${apkHash}\`\n\nThe PNGs are uploaded as the \`ji-zhang-android-screenshots\` artifact and, for public repositories, shown inline below. They contain fabricated fixture data only.\n`)
 }
