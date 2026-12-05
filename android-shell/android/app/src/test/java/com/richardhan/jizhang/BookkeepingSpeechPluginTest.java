@@ -39,4 +39,11 @@ public class BookkeepingSpeechPluginTest {
         assertThrows(IllegalStateException.class, () -> BookkeepingSpeechPlugin.transcriptFromResult(
                 RecognizerIntent.RESULT_NETWORK_ERROR, Collections.singletonList("不應採用的文字")));
     }
+
+    @Test
+    public void microphoneFailureExplainsHowToAllowIt() {
+        IllegalStateException error = assertThrows(IllegalStateException.class, () ->
+                BookkeepingSpeechPlugin.transcriptFromResult(RecognizerIntent.RESULT_AUDIO_ERROR, null));
+        assertEquals(BookkeepingSpeechPlugin.MIC_UNAVAILABLE, error.getMessage());
+    }
 }

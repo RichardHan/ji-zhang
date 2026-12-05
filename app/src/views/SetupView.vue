@@ -2,11 +2,14 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useApp } from '../composables/useApp'
+import { routeAfterSetup } from '../quickEntry'
+import { sharedInvoice, sharedMail } from '../receiptInput'
 
 const { state, configError, signIn, createBook, connectSheet } = useApp()
 const router = useRouter()
 const pasted = ref('')
 const localError = ref('')
+const nextRoute = () => routeAfterSetup(sharedMail.value ? 'mail' : sharedInvoice.value ? 'invoice' : undefined)
 
 async function onSignIn() {
   localError.value = ''
@@ -21,7 +24,7 @@ async function onCreate() {
   localError.value = ''
   try {
     await createBook()
-    router.replace({ name: 'home' })
+    router.replace(nextRoute())
   } catch (err) {
     localError.value = err instanceof Error ? err.message : String(err)
   }
@@ -31,7 +34,7 @@ async function onConnect() {
   localError.value = ''
   try {
     await connectSheet(pasted.value)
-    router.replace({ name: 'home' })
+    router.replace(nextRoute())
   } catch (err) {
     localError.value = err instanceof Error ? err.message : String(err)
   }

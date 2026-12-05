@@ -56,7 +56,32 @@
                 <data android:mimeType="text/plain" />
                 <data android:mimeType="message/rfc822" />
             </intent-filter>
+
+            <!-- Quick entry: jizhang://add/photo | voice | manual. Used by the home-screen
+                 widget, the App Shortcuts below and automation (e.g. adb, Modes and Routines).
+                 Not BROWSABLE, so web pages cannot open the camera or dictation. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="jizhang" android:host="add" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+
+        <receiver
+            android:name=".QuickEntryWidgetProvider"
+            android:label="@string/quick_entry_widget_label"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/quick_entry_widget_info" />
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

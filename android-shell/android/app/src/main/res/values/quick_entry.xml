@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 拾帳 palette (app/src/styles.css) -->
+    <color name="quick_entry_surface">#FFFCF7</color>
+    <color name="quick_entry_bg">#F3EFE6</color>
+    <color name="quick_entry_line">#E0D8CB</color>
+    <color name="quick_entry_ink">#1C1712</color>
+    <color name="quick_entry_muted">#6F675C</color>
+    <color name="quick_entry_accent">#0F6E62</color>
+    <color name="quick_entry_accent_soft">#D7EFE9</color>
+    <color name="quick_entry_seal">#B42318</color>
+
+    <string name="quick_entry_widget_label">拾帳 記一筆</string>
+    <string name="quick_entry_widget_description">桌面一點就拍照記帳、錄音記帳或手動輸入。</string>
+    <string name="quick_entry_title">拾帳</string>
+    <string name="quick_entry_subtitle">記一筆</string>
+    <string name="quick_photo">拍照記帳</string>
+    <string name="quick_voice">錄音記帳</string>
+    <string name="quick_manual">手動輸入</string>
+    <string name="quick_photo_short">拍照</string>
+    <string name="quick_voice_short">錄音</string>
+    <string name="quick_manual_short">手動</string>
+    <string name="quick_photo_long">拍收據記一筆</string>
+    <string name="quick_voice_long">說一句話記一筆</string>
+    <string name="quick_manual_long">手動輸入一筆</string>
+</resources>

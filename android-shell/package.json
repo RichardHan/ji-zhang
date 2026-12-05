@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@capacitor/android": "8.6.2",
+    "@capacitor/app": "8.1.2",
     "@capacitor/core": "8.6.2",
     "@capacitor/preferences": "8.0.1",
     "@capgo/capacitor-social-login": "8.7.13"

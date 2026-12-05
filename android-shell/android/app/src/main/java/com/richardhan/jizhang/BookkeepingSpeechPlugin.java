@@ -16,6 +16,7 @@ import java.util.List;
 
 @CapacitorPlugin(name = "BookkeepingSpeech")
 public final class BookkeepingSpeechPlugin extends Plugin {
+    static final String MIC_UNAVAILABLE = "無法使用麥克風。請到系統設定允許語音服務（例如 Google）使用麥克風，或改用鍵盤輸入。";
     private static final String NO_SPEECH_ACTIVITY = "這台手機沒有可用的 Android 語音辨識服務，可改用鍵盤輸入。";
 
     // Capacitor retains only one activity callback per plugin. Access on the UI thread.
@@ -100,6 +101,10 @@ public final class BookkeepingSpeechPlugin extends Plugin {
         }
         if (code == Activity.RESULT_OK || code == RecognizerIntent.RESULT_NO_MATCH) {
             throw new IllegalStateException("沒有辨識到文字，請再說一次或改用鍵盤輸入。");
+        }
+        if (code == RecognizerIntent.RESULT_AUDIO_ERROR) {
+            // Typically the speech service has no microphone permission (denied or revoked).
+            throw new IllegalStateException(MIC_UNAVAILABLE);
         }
         throw new IllegalStateException("Android 語音辨識失敗，請重試或改用鍵盤輸入。");
     }
