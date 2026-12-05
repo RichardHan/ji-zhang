@@ -86,7 +86,8 @@ function snapshot() {
       h1: document.querySelector('h1')?.textContent.trim() ?? '',
       loading,
       placeholder: loading || compact === '載入中' || compact.startsWith('載入中.') || compact.startsWith('載入中…') || compact.startsWith('載入中 '),
-      text: body.slice(0, 300),
+      text: body,
+      preview: body.slice(0, 300),
     }
   })
 }
@@ -102,7 +103,7 @@ async function screen(route, text) {
       pageRendered(await snapshot(), route, text))
   } catch (error) {
     const seen = await snapshot().catch(() => 'unavailable')
-    console.error('Expected ' + route + ' · ' + headings[route] + ' · ' + text + ' (no 載入中); saw ' + JSON.stringify(seen))
+    console.error('Expected ' + route + ' · ' + headings[route] + ' · ' + text + ' (no 載入中); saw ' + JSON.stringify({ hash: seen.hash, h1: seen.h1, loading: seen.loading, placeholder: seen.placeholder, preview: seen.preview }))
     throw error
   }
 }
