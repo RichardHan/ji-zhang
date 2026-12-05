@@ -19,8 +19,11 @@ adb shell settings put global animator_duration_scale 0
 
 app=com.richardhan.jizhang
 (cd dist && sha256sum --check SHA256SUMS.txt)
-read -r expected filename < dist/SHA256SUMS.txt
-apk="dist/$filename"
+read -r expected _ < dist/SHA256SUMS.txt
+# dist/ holds the phone (arm64-v8a) APK; the x86_64 emulator cannot install it, so
+# the workflow builds a same-source x86_64 APK just for the screenshots.
+emulator_apk="${RUNNER_TEMP:?}/emulator-apk/ji-zhang-emulator-x86_64.apk"
+emulator_hash=$(sha256sum "$emulator_apk" | cut -d' ' -f1)
 [[ $(git rev-parse HEAD) == "${GITHUB_SHA:?}" ]]
 [[ $(adb shell getprop ro.build.version.sdk | tr -d '\r') == 36 ]]
 printf 'Emulator %s · Android API %s · %s\n' \
@@ -41,12 +44,12 @@ capture() (
 )
 
 if [[ "${GALLERY_VARIANT:-}" == true ]]; then
-  capture "$apk" "$expected" normal login
+  capture "$emulator_apk" "$emulator_hash" emulator login
   adb uninstall "$app"
   variant="${RUNNER_TEMP:?}/gallery-apk/ji-zhang-gallery-only.apk"
   capture "$variant" "$(sha256sum "$variant" | cut -d' ' -f1)" gallery-only signed-in
 else
-  kind=normal
+  kind=emulator
   [[ "${GITHUB_EVENT_NAME:-}" != pull_request ]] || kind=pr-validation
-  capture "$apk" "$expected" "$kind" all
+  capture "$emulator_apk" "$emulator_hash" "$kind" all
 fi

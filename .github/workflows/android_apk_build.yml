@@ -192,6 +192,9 @@ jobs:
 
           with ZipFile(sys.argv[1]) as apk:
               config = json.loads(apk.read("assets/capacitor.config.json"))
+              abis = {n.split("/")[1] for n in apk.namelist() if n.startswith("lib/") and n.count("/") >= 2}
+          if abis != {"arm64-v8a"}:
+              sys.exit(f"::error::The downloadable APK must be arm64-v8a only, found {sorted(abis)}.")
           if config.get("android", {}).get("loggingBehavior") != "none":
               sys.exit("::error::Capacitor logging must be disabled in the downloadable APK.")
           PY
@@ -238,6 +241,27 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Build x86_64 emulator APK for screenshots
+        # Same source and web build as the APK above, but with the x86_64 ABI so the CI emulator can
+        # install it. Throw-away: never uploaded as the downloadable APK. Local AI (LiteRT-LM) is not
+        # exercised on the emulator; the screenshots use fixtures only.
+        run: |
+          set -euo pipefail
+          (cd "${GRADLE_PROJECT}" && ./gradlew --no-daemon :app:assembleDebug -Pjizhang.abis=x86_64)
+          mkdir -p "${RUNNER_TEMP}/emulator-apk"
+          cp "${GRADLE_PROJECT}/app/build/outputs/apk/debug/app-debug.apk" "${RUNNER_TEMP}/emulator-apk/ji-zhang-emulator-x86_64.apk"
+          python3 - "${RUNNER_TEMP}/emulator-apk/ji-zhang-emulator-x86_64.apk" <<'PY'
+          import sys
+          from zipfile import ZipFile
+          with ZipFile(sys.argv[1]) as apk:
+              abis = {n.split("/")[1] for n in apk.namelist() if n.startswith("lib/") and n.count("/") >= 2}
+          print("emulator APK ABIs:", sorted(abis))
+          if abis != {"x86_64"}:
+              sys.exit(f"::error::Emulator APK must be x86_64 only, found {sorted(abis)}.")
+          PY
+          ls -l "${RUNNER_TEMP}/emulator-apk"
+          (cd dist && sha256sum --check SHA256SUMS.txt)
+
       - name: Build isolated gallery APK when normal sign-in is disabled
         if: steps.web.outputs.gallery_variant == 'true'
         env:
@@ -246,7 +270,7 @@ jobs:
           set -euo pipefail
           npm --prefix app run build
           (cd android-shell && npx cap sync android)
-          (cd "${GRADLE_PROJECT}" && ./gradlew --no-daemon :app:assembleDebug)
+          (cd "${GRADLE_PROJECT}" && ./gradlew --no-daemon :app:assembleDebug -Pjizhang.abis=x86_64)
           mkdir -p "${RUNNER_TEMP}/gallery-apk"
           cp "${GRADLE_PROJECT}/app/build/outputs/apk/debug/app-debug.apk" "${RUNNER_TEMP}/gallery-apk/ji-zhang-gallery-only.apk"
           "${ANDROID_HOME}/build-tools/${ANDROID_BUILD_TOOLS}/apksigner" verify "${RUNNER_TEMP}/gallery-apk/ji-zhang-gallery-only.apk"
@@ -268,9 +292,8 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash android-shell/screenshots/run.sh
 
-      - name: Upload private Android screenshot gallery
+      - name: Upload Android screenshot gallery
         id: gallery
-        if: github.event.repository.private == true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ji-zhang-android-screenshots
@@ -278,8 +301,89 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Link private gallery
-        if: github.event.repository.private == true
+      - name: Link screenshot gallery artifact
         env:
           GALLERY_URL: ${{ steps.gallery.outputs.artifact-url }}
         run: echo "[Download the Android screenshot gallery](${GALLERY_URL}) and open index.html after extracting it." >> "$GITHUB_STEP_SUMMARY"
+
+  # Inline screenshots on the run Summary page. GitHub strips data: URIs and cannot inline artifact
+  # files, so the PNGs (fabricated fixture data only, see android-shell/screenshots/) are published to
+  # an orphan `ci-screenshots` branch and referenced by raw.githubusercontent.com URLs. Only the newest
+  # few runs are kept; every publish force-pushes a fresh single-commit branch so history never grows.
+  # Public repositories only: a private repository's raw URLs would not render in the Summary.
+  publish-screenshots:
+    needs: build
+    if: >-
+      github.event.repository.private == false
+      && github.actor != 'dependabot[bot]'
+      && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: ci-screenshots-publish
+      cancel-in-progress: false
+    env:
+      KEEP_RUNS: 6
+    steps:
+      - name: Download screenshot gallery
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ji-zhang-android-screenshots
+          path: gallery
+
+      - name: Publish to ci-screenshots and write Summary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_DIR: runs/${{ github.run_id }}
+          REF_NAME: ${{ github.head_ref || github.ref_name }}
+        run: |
+          set -euo pipefail
+          test -s gallery/manifest.json
+          # Fixture-only guard: the artifact must contain nothing but PNGs, manifest.json and index.html.
+          find gallery -type f ! -name '*.png' ! -name manifest.json ! -name index.html | { ! grep .; }
+          raw="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/ci-screenshots/${RUN_DIR}"
+
+          git init -q pub
+          cd pub
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth=1 origin ci-screenshots; then
+            git checkout -q -b publish FETCH_HEAD
+          else
+            git checkout -q --orphan publish
+          fi
+          mkdir -p "$RUN_DIR"
+          cp ../gallery/*.png ../gallery/manifest.json "$RUN_DIR/"
+          # Prune: keep the newest KEEP_RUNS run directories (run ids increase over time).
+          ls runs | sort -n | head -n -"${KEEP_RUNS}" | while read -r old; do git rm -rq "runs/$old"; done
+          cat > README.md <<'MD'
+          # CI screenshots
+
+          Auto-generated by `.github/workflows/android_apk_build.yml`. This orphan branch holds the PNGs
+          shown on workflow run Summary pages. They are emulator screenshots of fabricated fixture data
+          only (no real Sheets data, no secrets). Only the newest few runs are kept and the branch is
+          force-pushed on every publish. Do not build on it.
+          MD
+          git add -A
+          git commit -q -m "CI screenshots for run ${GITHUB_RUN_ID} (${GITHUB_SHA::7})"
+          pushed=false
+          for attempt in 1 2 3; do
+            if git push -q --force origin publish:ci-screenshots; then pushed=true; break; fi
+            sleep 10
+          done
+          "$pushed" || { echo "::error::Could not push the ci-screenshots branch"; exit 1; }
+          cd ..
+
+          {
+            echo "### Android screenshots"
+            echo
+            echo "$(jq '.captures | length' gallery/manifest.json) screens captured on $(jq -r '.device["ro.product.model"]' gallery/manifest.json) (API $(jq -r '.device["ro.build.version.sdk"]' gallery/manifest.json)), ref \`${REF_NAME}\`, commit \`${GITHUB_SHA::7}\`. Fabricated demo data only. Click an image for full size. Also available as the \`ji-zhang-android-screenshots\` artifact."
+            echo
+            jq -r --arg raw "$raw" '
+              [.captures[] | "<td align=\"center\" valign=\"top\"><a href=\"\($raw)/\(.file)\"><img src=\"\($raw)/\(.file)\" width=\"180\" alt=\"\(.title)\"></a><br><sub>\(.file | sub("\\.png$"; ""))<br>\(.title)</sub></td>"]
+              | [range(0; length; 4) as $i | "<tr>" + (.[$i:$i+4] | join("")) + "</tr>"]
+              | "<table>" + join("\n") + "</table>"' gallery/manifest.json
+          } >> "$GITHUB_STEP_SUMMARY"

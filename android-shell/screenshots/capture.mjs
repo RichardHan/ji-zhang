@@ -8,7 +8,7 @@ const destination = 'screenshot-gallery'
 const apkHash = process.env.APK_SHA256
 const revision = process.env.GITHUB_SHA
 const { APK_KIND: apkKind, CAPTURE_MODE: mode } = process.env
-assert.ok(['normal', 'pr-validation', 'gallery-only'].includes(apkKind))
+assert.ok(['normal', 'emulator', 'pr-validation', 'gallery-only'].includes(apkKind))
 assert.ok(['all', 'login', 'signed-in'].includes(mode))
 assert.match(apkHash, /^[a-f0-9]{64}$/)
 assert.match(revision, /^[a-f0-9]{40}$/)
@@ -344,5 +344,5 @@ figure{margin:0;background:white;border-radius:.8rem;overflow:hidden}img{display
 <main>${cards.join('\n')}</main></html>
 `)
 if (process.env.GITHUB_STEP_SUMMARY) {
-  await appendFile(process.env.GITHUB_STEP_SUMMARY, `\n### Android screenshot validation\n\n${captures.length} PNGs captured and validated on ${escape(device['ro.product.model'])}, API ${escape(device['ro.build.version.sdk'])}.\n\n${apkKind} APK SHA-256: \`${apkHash}\`\n\nImages are uploaded only for private repositories.\n`)
+  await appendFile(process.env.GITHUB_STEP_SUMMARY, `\n### Android screenshot validation\n\n${captures.length} PNGs captured and validated on ${escape(device['ro.product.model'])}, API ${escape(device['ro.build.version.sdk'])}.\n\n${apkKind} APK SHA-256: \`${apkHash}\`\n\nThe PNGs are uploaded as the `ji-zhang-android-screenshots` artifact and, for public repositories, shown inline below. They contain fabricated fixture data only.\n`)
 }
