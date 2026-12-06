@@ -482,8 +482,18 @@ try {
   await screen('/notifications', '運作中，監聽 1 個 App')
   await shot('41-notification-settings', '推播通知記帳設定', '/notifications', '運作中，監聽 1 個 App', '[aria-label="推播通知記帳狀態"]')
   await go('/review')
+  adb('logcat', '-c')
   // Single quotes keep NT$ literal in the device shell.
-  adb('shell', "cmd notification post -S bigtext -t 'LINE Pay' jizhang-fixture '付款完成，商店名稱：範例茶舖，付款金額：NT$135'")
+  console.log('Posted fixture notification: ' + adb('shell', "cmd notification post -S bigtext -t 'LINE Pay' jizhang-fixture '付款完成，商店名稱：範例茶舖，付款金額：NT$135'").toString().trim())
+  try {
+    await screen('/review', '通知來源：com.android.shell')
+  } catch (error) {
+    const status = await evaluate(() => window.Capacitor.Plugins.NotificationCapture.getStatus()).catch(e => String(e))
+    console.error('NotificationCapture status: ' + JSON.stringify(status))
+    console.error('Listener log:\n' + adb('logcat', '-d', '-s', 'NotificationCapture:*', 'Capacitor/Console:*').toString().slice(-4000))
+    console.error('Notification dump:\n' + adb('shell', 'dumpsys notification --noredact | grep -n -A4 jizhang-fixture | head -40').toString())
+    throw error
+  }
   await shot('42-review-notification', '推播通知產生的待確認記錄', '/review', '通知來源：com.android.shell', 'section:last-of-type')
   adb('shell', 'cmd', 'notification', 'disallow_listener', app + '/' + app + '.NotificationCaptureService')
 

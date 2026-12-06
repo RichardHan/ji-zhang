@@ -19,6 +19,7 @@ public class NotificationCaptureService extends NotificationListenerService {
 
     @Override
     public void onListenerConnected() {
+        Log.i(TAG, "Listener connected");
         NotificationCaptureStore.setConnected(this, true);
         // Catch up on notifications posted while the service was not bound (One UI
         // battery saving, app update). Seen ids make this idempotent.
@@ -61,8 +62,13 @@ public class NotificationCaptureService extends NotificationListenerService {
         String conversation = NotificationCapture.normalize(extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE));
         String text = NotificationCapture.normalize(body(extras));
         String rejected = NotificationCapture.rejection(true, packageName, allowlist, getPackageName(), title, conversation, text);
-        if (rejected != null) return;
-        NotificationCaptureStore.offer(this, packageName, title, text, sbn.getPostTime(), System.currentTimeMillis());
+        // Logs carry the package and the reason only, never notification text.
+        if (rejected != null) {
+            Log.i(TAG, "Ignored " + packageName + ": " + rejected);
+            return;
+        }
+        boolean queued = NotificationCaptureStore.offer(this, packageName, title, text, sbn.getPostTime(), System.currentTimeMillis());
+        Log.i(TAG, (queued ? "Queued " : "Repeat from ") + packageName);
     }
 
     private static CharSequence body(Bundle extras) {
