@@ -493,7 +493,6 @@ try {
   // adbd runs as root here; post as the shell user (uid 2000) so the notification belongs
   // to com.android.shell like it does from a normal `adb shell`.
   console.log('Posted fixture notification: ' + adb('shell', "su 2000 cmd notification post -S bigtext -t 'LINE Pay' jizhang-fixture '付款完成，商店名稱：範例茶舖，付款金額：NT$135'").toString().trim())
-  console.log('Active notifications: ' + adb('shell', 'cmd notification list').toString().trim().replace(/\n/g, ' ; '))
   try {
     await screen('/review', '通知來源：com.android.shell')
   } catch (error) {

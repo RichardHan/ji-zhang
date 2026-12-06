@@ -50,7 +50,6 @@ const shareListener = nativeReceipts ? receiptPlugin.addListener('sharedInvoice'
   }
 }) : undefined
 onUnmounted(() => {
-  stopNotifications?.()
   void shareListener?.then((listener: PluginListenerHandle) => listener.remove())
   void urlListener?.then((listener: PluginListenerHandle) => listener.remove())
 })
@@ -62,6 +61,8 @@ onMounted(async () => {
   stopNotifications = watchCapturedNotifications(app)
   if ((shareRoute.value || peekQuick()) && state.signedIn && hasSheet.value) await router.replace(routeAfterSetup(shareRoute.value))
 })
+
+onUnmounted(() => stopNotifications?.())
 
 watch(
   () => [state.ready, state.signedIn, hasSheet.value, route.name],
