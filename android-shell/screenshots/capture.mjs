@@ -495,7 +495,7 @@ try {
   await click('用裝置 OCR 讀取（不上傳）')
   await until('shared image in review', () => evaluate(count =>
     location.hash === '#/review' && document.querySelectorAll('details').length > count, reviewBatches))
-  await shot('44-share-image-review', '分享的圖片，OCR 後核對', '/review', '核對收據照片', 'section:last-of-type details summary')
+  await shot('44-share-image-review', '分享的圖片，OCR 後核對', '/review', '核對收據照片', 'section:last-of-type .tx-item')
 
   send('text/plain', '--es', 'android.intent.extra.TEXT', "'商家：範例書店\n2026/11/28\n合計 350'")
   await shot('45-share-receipt', '分享收據文字，直接進入發票匯入', '/invoice', '發票號碼（一般收據可留白）', '#invoice-number')
