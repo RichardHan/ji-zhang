@@ -7,6 +7,7 @@ import { resizeImageDataUrl } from '../ai/parse'
 import { bookkeepingSpeech, canUseBookkeepingSpeech } from '../speech'
 import type { LocalModelId } from '../types'
 import ModelPicker from './ModelPicker.vue'
+import { nativeReceipts, receiptPlugin } from '../receiptInput'
 
 const props = defineProps<{ apiKey: string; catalog: CatalogModel[]; textModel: string; visionModel: string }>()
 export interface ComparisonChoice {
@@ -53,12 +54,34 @@ const customId = computed({
   set: value => { if (kind.value === 'vision') customVision.value = value; else customText.value = value },
 })
 const file = ref<File>()
+const captured = ref('')
+const capturing = ref(false)
+const fileError = ref('')
+function selectFile(event: Event) {
+  const field = event.target as HTMLInputElement
+  const selected = field.files?.[0]
+  if (selected) { file.value = selected; captured.value = ''; fileError.value = '' }
+  field.value = ''
+}
+async function takePhoto() {
+  if (capturing.value || running.value) return
+  capturing.value = true
+  fileError.value = ''
+  try {
+    const photo = await receiptPlugin.select({ camera: true })
+    if (mounted && photo?.preview) { captured.value = photo.preview; file.value = undefined }
+  } catch (err) {
+    if (mounted) fileError.value = err instanceof Error ? err.message : '無法拍攝收據。'
+  } finally {
+    capturing.value = false
+  }
+}
 const rows = ref<Row[]>([])
 const running = ref(false)
 const error = ref('')
 let mounted = true
 onUnmounted(() => { mounted = false })
-watch([sampleMode, input, transcript, custom, customId, file, () => props.apiKey], () => {
+watch([sampleMode, input, transcript, custom, customId, file, captured, () => props.apiKey], () => {
   if (!running.value) rows.value = []
 })
 
@@ -79,6 +102,7 @@ function sampleReceipt(): string {
 }
 
 function receiptData(): Promise<string> {
+  if (captured.value) return Promise.resolve(captured.value)
   const selected = file.value
   if (!selected) return Promise.resolve(sampleReceipt())
   return new Promise((resolve, reject) => {
@@ -101,14 +125,13 @@ function cloud(model?: string) {
 
 async function compare() {
   const textSample = (sampleMode.value === 'voice' ? transcript.value : input.value).trim()
-  if (running.value || listening.value || (kind.value === 'text' && !textSample) || (custom.value && !customId.value)) return
+  if (running.value || listening.value || capturing.value || (kind.value === 'text' && !textSample) || (custom.value && !customId.value)) return
   running.value = true
   error.value = ''
   const task = kind.value
   const candidates: { title: string; provider: AiProvider; choice: ComparisonChoice }[] = [
     { title: 'Gemma 4 E2B', provider: new LocalProvider('gemma-4-e2b'), choice: { kind: task, localId: 'gemma-4-e2b' } },
     { title: 'Gemini Nano', provider: new LocalProvider(undefined, 'nano'), choice: { kind: task, nano: true } },
-    { title: 'Qwen 3.5 0.8B', provider: new LocalProvider('qwen3.5-0.8b-vl'), choice: { kind: task, localId: 'qwen3.5-0.8b-vl' } },
     { title: 'OpenRouter 自動免費', provider: cloud(), choice: { kind: task } },
   ]
   if (custom.value && customId.value) {
@@ -161,7 +184,7 @@ watch(rows, () => { selection.value = '' })
 <template>
   <section class="stack">
     <h3>比較記帳模型</h3>
-    <fieldset :disabled="running || listening" class="stack compare-input">
+    <fieldset :disabled="running || listening || capturing" class="stack compare-input">
       <label>測試資料
         <select v-model="sampleMode">
           <option value="text">記帳文字</option>
@@ -179,11 +202,22 @@ watch(rows, () => { selection.value = '' })
         <label>比較用逐字稿<textarea v-model="transcript" rows="3" placeholder="說一段話，或貼上逐字稿" /></label>
         <p v-if="speechError" role="alert">{{ speechError }}</p>
       </template>
-      <label v-else>使用範例收據（午餐 120 元），或選取自己的照片
-        <input type="file" accept="image/*" @change="file = ($event.target as HTMLInputElement).files?.[0]" />
-      </label>
+      <template v-else>
+        <div class="row">
+          <button v-if="nativeReceipts" type="button" class="btn ghost grow" @click="takePhoto">
+            {{ capturing ? '正在讀取照片…' : '拍照' }}
+          </button>
+          <label v-else class="btn ghost grow">拍照<input class="sr-only" aria-label="拍照" type="file" accept="image/*" capture="environment" @change="selectFile" /></label>
+          <label class="btn ghost grow">從相簿選<input class="sr-only" aria-label="從相簿選" type="file" accept="image/*" @change="selectFile" /></label>
+        </div>
+        <p class="muted small">{{ captured ? '已拍攝收據' : file?.name || '未選照片時，會使用範例收據（午餐 120 元）。' }}</p>
+        <img v-if="captured" :src="captured" alt="拍攝的收據預覽" class="receipt-preview" />
+        <button v-if="file || captured" type="button" class="btn ghost" @click="file = undefined; captured = ''; fileError = ''">改用範例收據</button>
+        <p v-if="fileError" role="alert">{{ fileError }}</p>
+      </template>
       <p v-if="sampleMode === 'vision'" class="muted small">使用同一張圖比較；不支援圖片或未就緒的來源會顯示原因，不改用文字。</p>
       <label class="check-row"><input type="checkbox" v-model="custom" /> 同時比較指定的 OpenRouter 模型</label>
+      <p class="muted small"><a href="https://richardhan.github.io/ai-access-intelligence/" target="_blank" rel="noopener noreferrer">查看免費 AI 研究清單</a>（查額度和資格；不是拾帳辨識準確度排名）。</p>
       <ModelPicker v-if="custom" v-model="customId" :kind="kind" :models="catalog" />
       <p class="muted small">測試內容會送給已就緒的來源；填有 API 金鑰時也會送到 OpenRouter。勾選指定付費模型可能計費。比較結果不會寫入帳本。</p>
       <button class="btn ghost" :disabled="running || listening || (kind === 'text' && !(sampleMode === 'voice' ? transcript : input).trim()) || (custom && !customId)" @click="compare">
@@ -219,4 +253,7 @@ article.complete { background: #f1f7f2; border-color: #c3d7cb; }
 .compare-input textarea, .compare-input select, .compare-input input[type=file] { width: 100%; min-width: 0; padding: 10px; background: white; border: 1px solid var(--line); border-radius: 10px; }
 section { border-top: 1px solid var(--line); padding-block-start: 16px; }
 h3 { margin: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); overflow: hidden; }
+label:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
+.receipt-preview { max-width: 100%; max-height: 200px; object-fit: contain; justify-self: start; }
 </style>

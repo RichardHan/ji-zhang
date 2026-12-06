@@ -5,7 +5,7 @@ export type AiProviderId = 'auto' | 'local' | 'nano' | 'openrouter'
 /** Default is auto-free: pick a live free OpenRouter model. Manual is an opt-in override. */
 export type ModelSelectionMode = 'auto-free' | 'manual'
 
-export type LocalModelId = 'gemma-4-e2b' | 'qwen3.5-0.8b-vl'
+export type LocalModelId = 'gemma-4-e2b'
 
 export interface Transaction {
   id: string

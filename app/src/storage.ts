@@ -49,8 +49,8 @@ function parseMode(value: string): ModelSelectionMode {
   return value === 'manual' ? 'manual' : 'auto-free'
 }
 
-function parseLocalModel(value: string): LocalModelId {
-  return value === 'qwen3.5-0.8b-vl' ? 'qwen3.5-0.8b-vl' : 'gemma-4-e2b'
+function parseLocalModel(_value: string): LocalModelId {
+  return 'gemma-4-e2b'
 }
 
 async function getSpeechDraft(): Promise<SpeechDraft | null> {
