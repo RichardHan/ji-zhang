@@ -483,6 +483,12 @@ try {
   await shot('41-notification-settings', '推播通知記帳設定', '/notifications', '運作中，監聽 1 個 App', '[aria-label="推播通知記帳狀態"]')
   await go('/review')
   adb('logcat', '-c')
+  // Android 13+ drops notifications from apps without POST_NOTIFICATIONS, shell included.
+  try {
+    adb('shell', 'pm', 'grant', 'com.android.shell', 'android.permission.POST_NOTIFICATIONS')
+  } catch (error) {
+    console.log('pm grant POST_NOTIFICATIONS to shell: ' + String(error.stderr ?? error).trim())
+  }
   // Single quotes keep NT$ literal in the device shell.
   console.log('Posted fixture notification: ' + adb('shell', "cmd notification post -S bigtext -t 'LINE Pay' jizhang-fixture '付款完成，商店名稱：範例茶舖，付款金額：NT$135'").toString().trim())
   try {
@@ -491,7 +497,9 @@ try {
     const status = await evaluate(() => window.Capacitor.Plugins.NotificationCapture.getStatus()).catch(e => String(e))
     console.error('NotificationCapture status: ' + JSON.stringify(status))
     console.error('Listener log:\n' + adb('logcat', '-d', '-s', 'NotificationCapture:*', 'Capacitor/Console:*').toString().slice(-4000))
-    console.error('Notification dump:\n' + adb('shell', 'dumpsys notification --noredact | grep -n -A4 jizhang-fixture | head -40').toString())
+    console.error('Notification list:\n' + adb('shell', 'cmd notification list').toString())
+    console.error('Notification dump:\n' + adb('shell', 'dumpsys notification --noredact | grep -n -i -E "shell_cmd|jizhang|com.android.shell" | head -40').toString())
+    console.error('System log:\n' + adb('logcat', '-d', '-t', '300').toString().split('\n').filter(line => /otif|shell/i.test(line)).slice(-60).join('\n'))
     throw error
   }
   await shot('42-review-notification', '推播通知產生的待確認記錄', '/review', '通知來源：com.android.shell', 'section:last-of-type')
