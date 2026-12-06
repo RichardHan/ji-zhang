@@ -150,8 +150,8 @@ function createAppStore() {
     return changeQueue(book, async (book) => {
       const kind = source.kind === 'mail-invoice' && source.invoiceNumber ? 'invoice' : source.kind
       const id = source.eventId ? await sourceBatchId(kind, source.eventId) : crypto.randomUUID().replaceAll('-', '')
-      if ((kind === 'invoice' || kind === 'mail-invoice' || kind === 'mail-card') && source.eventId) {
-        const duplicate = await invoiceDuplicate(id, book, kind === 'invoice' ? '這張發票' : '這封郵件')
+      if ((kind === 'invoice' || kind === 'mail-invoice' || kind === 'mail-card' || kind === 'notification') && source.eventId) {
+        const duplicate = await invoiceDuplicate(id, book, kind === 'invoice' ? '這張發票' : kind === 'notification' ? '這則通知' : '這封郵件')
         if (duplicate) throw new Error(duplicate)
       }
       if (queued.value.some(batch => batch.book === book && batch.id === id)) return id

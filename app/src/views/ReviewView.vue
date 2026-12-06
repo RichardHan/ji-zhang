@@ -4,6 +4,7 @@ import TransactionForm from '../components/TransactionForm.vue'
 import { useApp } from '../composables/useApp'
 import { formatTWD } from '../dates'
 import { missingDraftFields, similarTransactionKey, validReviewAmount } from '../review'
+import { sameChargeKey } from '../notification'
 import type { DraftTransaction, ReviewSource } from '../types'
 
 const sourceLabels = {
@@ -16,7 +17,15 @@ const sourceLabels = {
   invoice: '電子發票／收據',
   'mail-invoice': '郵件發票',
   'mail-card': '信用卡通知',
+  notification: '推播通知',
 } satisfies Record<ReviewSource['kind'], string>
+
+const duplicateLabels: Record<string, string> = {
+  booked: '疑似重複：明細有相同日期、金額和備註',
+  pending: '疑似重複：待確認清單有相似項目',
+  'booked-charge': '可能是同一筆：明細已有同一天、同金額的交易（推播、郵件或發票）',
+  'pending-charge': '可能是同一筆：待確認清單有同一天、同金額的推播、郵件或發票',
+}
 
 const {
   state, receiptPreviews, reviewBook, reviewBusy, reviewError, pendingBatches, reviewTransactions,
@@ -28,8 +37,22 @@ const notice = ref('')
 const warnings = ref<string[]>([])
 const busy = computed(() => reviewBusy.value || state.loading || Boolean(reviewError.value))
 
+// The same card charge can arrive as a push notification, a Gmail card alert and an
+// e-invoice, each with a different merchant spelling. Same day + amount + direction
+// across those channels is flagged as a likely duplicate (a hint, never auto-merged).
+const chargeSources = new Set<ReviewSource['kind']>(['notification', 'mail-card', 'mail-invoice', 'invoice'])
+
 const batches = computed(() => {
   const booked = new Set(reviewTransactions.value.map(similarTransactionKey))
+  const bookedCharges = new Set(reviewTransactions.value.map(sameChargeKey))
+  const pendingCharges = new Map<string, Set<string>>()
+  for (const batch of pendingBatches.value) {
+    if (!chargeSources.has(batch.source)) continue
+    for (const draft of batch.drafts) {
+      const key = sameChargeKey(draft)
+      if (key) pendingCharges.set(key, (pendingCharges.get(key) ?? new Set()).add(batch.id))
+    }
+  }
   const counts = new Map<string, number>()
   const groups = pendingBatches.value.map((batch) => ({
     batch,
@@ -40,11 +63,16 @@ const batches = computed(() => {
     }),
   }))
   return groups.map(({ batch, rows }) => {
-    const reviewed = rows.map(({ draft, key, missing }) => ({
-      draft,
-      missing,
-      duplicate: key && (booked.has(key) ? 'booked' : (counts.get(key) ?? 0) > 1 ? 'pending' : ''),
-    }))
+    const reviewed = rows.map(({ draft, key, missing }) => {
+      const charge = chargeSources.has(batch.source) ? sameChargeKey(draft) : ''
+      const exact = key && (booked.has(key) ? 'booked' : (counts.get(key) ?? 0) > 1 ? 'pending' : '')
+      const other = charge && [...(pendingCharges.get(charge) ?? [])].some((id) => id !== batch.id)
+      return {
+        draft,
+        missing,
+        duplicate: exact || (charge && bookedCharges.has(charge) ? 'booked-charge' : other ? 'pending-charge' : ''),
+      }
+    })
     return {
       batch,
       rows: reviewed,
@@ -126,7 +154,7 @@ function stopRetry(id: string) {
         <summary>核對收據照片</summary>
         <img :src="receiptPreviews.get(batch.id)" alt="本次收據照片" style="width: 100%; max-height: 42vh; object-fit: contain" />
       </details>
-      <p v-if="batch.notice" class="banner warn" role="status">{{ batch.notice }}</p>
+      <p v-if="batch.notice" class="banner warn" role="status" style="white-space: pre-line">{{ batch.notice }}</p>
       <small v-if="batch.modelUsed" class="muted">模型：{{ batch.modelUsed }}</small>
       <p v-if="batch.submitted" class="banner warn" role="status">
         這批已嘗試寫入。如果上次結果不明，可以安全重試；不會重複入帳。
@@ -138,7 +166,7 @@ function stopRetry(id: string) {
             <div class="meta">{{ draft.date || '日期未確認' }} · {{ draft.account || '未指定帳戶' }}</div>
             <div v-if="missing.length" class="meta">待補：{{ missing.join('、') }}</div>
             <div v-if="!batch.submitted && duplicate" class="meta">
-              {{ duplicate === 'booked' ? '疑似重複：明細有相同日期、金額和備註' : '疑似重複：待確認清單有相似項目' }}
+              {{ duplicateLabels[duplicate] }}
             </div>
           </div>
           <span v-if="validReviewAmount(draft.amount)" class="amount" :class="draft.type === '收入' ? 'income' : 'expense'">
@@ -156,7 +184,7 @@ function stopRetry(id: string) {
         <div v-else-if="!batch.submitted" class="row">
           <button type="button" class="btn ghost" :disabled="busy || !!editing" @click="startEdit(batch.id, index, draft)">修改</button>
           <button type="button" class="btn ghost" :disabled="busy || !!editing" @click="skip(batch.id, index)">
-            {{ duplicate === 'booked' ? '保留原交易並略過' : '略過' }}
+            {{ duplicate === 'booked' || duplicate === 'booked-charge' ? '保留原交易並略過' : '略過' }}
           </button>
         </div>
       </div>
