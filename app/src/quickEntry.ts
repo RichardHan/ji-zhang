@@ -65,7 +65,7 @@ export function takeQuick(action: QuickAction, now = Date.now()): boolean {
 
 // Where to go once sign-in and sheet setup are complete: a shared invoice/mail first
 // (it carries data that would otherwise be lost), then a pending widget/shortcut action.
-export function routeAfterSetup(shareRoute?: 'mail' | 'invoice'): RouteLocationRaw {
+export function routeAfterSetup(shareRoute?: 'mail' | 'invoice' | 'share'): RouteLocationRaw {
   if (shareRoute) return { name: shareRoute }
   const action = peekQuick()
   return action ? quickRoute(action) : { name: 'home' }

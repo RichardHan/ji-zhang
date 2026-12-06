@@ -19,7 +19,10 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         // once. When Android recreates the activity (process death while the camera was open)
         // or relaunches the task from Recents, drop it so the action does not repeat.
         boolean fromHistory = (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
-        if ((savedInstanceState != null || fromHistory) && QuickEntry.isQuickEntry(getIntent())) {
+        // A share-sheet intent (text, .eml or images) is likewise handled once; it must not be
+        // imported again after process death or when the task is reopened from Recents.
+        if ((savedInstanceState != null || fromHistory)
+                && (QuickEntry.isQuickEntry(getIntent()) || ShareEntry.isShare(getIntent()))) {
             setIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClass(this, MainActivity.class));
         }
         registerPlugin(LocalAiPlugin.class);

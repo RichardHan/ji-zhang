@@ -3,8 +3,8 @@ import { computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useApp } from './composables/useApp'
 
-import { receiptPlugin, nativeReceipts, sharedInvoice, sharedMail } from './receiptInput'
-import { isMailShare } from './mail'
+import { receiptPlugin, nativeReceipts, sharedImages, sharedInvoice, sharedMail, sharedText } from './receiptInput'
+import { classifySharedText } from './shareEntry'
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core'
 import { App as CapacitorApp } from '@capacitor/app'
 import { parseQuickEntryUrl, peekQuick, quickRoute, requestQuick, routeAfterSetup } from './quickEntry'
@@ -15,7 +15,8 @@ const router = useRouter()
 const bare = computed(() => Boolean(route.meta.bare))
 const tab = computed(() => String(route.meta.tab || ''))
 
-const shareRoute = computed(() => sharedMail.value ? 'mail' : sharedInvoice.value ? 'invoice' : undefined)
+const shareRoute = computed(() => sharedMail.value ? 'mail' : sharedInvoice.value ? 'invoice'
+  : sharedText.value || sharedImages.value ? 'share' : undefined)
 
 function maybeRedirect() {
   if (!state.ready) return
@@ -39,14 +40,24 @@ const urlListener = Capacitor.isNativePlatform() ? CapacitorApp.addListener('app
 }) : undefined
 
 const shareListener = nativeReceipts ? receiptPlugin.addListener('sharedInvoice', (share) => {
-  const name = share.mail || isMailShare(share.text ?? '', share.subject) ? 'mail' : 'invoice'
+  const name = classifySharedText(share)
   if (name === 'mail') sharedMail.value = share
-  else sharedInvoice.value = share
+  else if (name === 'invoice') sharedInvoice.value = share
+  else sharedText.value = share
   if (state.ready && state.signedIn && hasSheet.value && route.name !== name) {
     void router.push({ name })
   }
 }) : undefined
+// Screenshots and photos shared from the system share sheet (already copied, downscaled and
+// OCR'd natively). Kept until the share screen consumes them, e.g. after sign-in.
+const imageListener = nativeReceipts ? receiptPlugin.addListener('sharedImages', (share) => {
+  sharedImages.value = share
+  if (state.ready && state.signedIn && hasSheet.value && route.name !== 'share') {
+    void router.push({ name: 'share' })
+  }
+}) : undefined
 onUnmounted(() => {
+  void imageListener?.then((listener: PluginListenerHandle) => listener.remove())
   void shareListener?.then((listener: PluginListenerHandle) => listener.remove())
   void urlListener?.then((listener: PluginListenerHandle) => listener.remove())
 })

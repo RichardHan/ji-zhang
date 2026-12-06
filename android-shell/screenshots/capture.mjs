@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { appendFile, mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import { inflateSync } from 'node:zlib'
 
 const destination = 'screenshot-gallery'
@@ -74,6 +75,7 @@ const headings = {
   '/setup': '拾帳', '/': '記一筆', '/add': '手動記帳', '/review': '待確認入帳',
   '/list': '明細', '/summary': '月報', '/settings': '設定', '/invoice': '匯入電子發票／收據',
   '/mail': '匯入 Gmail 郵件', '/video': '影片記帳', '/location': '停留記帳建議',
+  '/share': '分享進來的內容',
 }
 
 function snapshot() {
@@ -463,8 +465,43 @@ try {
   deepLink('manual')
   await shot('40-quick-manual', '桌面捷徑，手動輸入', '/add', '從桌面捷徑開啟手動輸入')
 
+  // Share sheet (#13). These are the intents the Android share sheet sends to MainActivity;
+  // ReceiptPhotoPlugin turns them into events for the web app (warm start).
+  const app = 'com.richardhan.jizhang'
+  const send = (type, ...extra) => adb('shell', ['am', 'start', '-W', '-n', app + '/.MainActivity',
+    '-a', 'android.intent.action.SEND', '-t', type, ...extra].join(' '))
+  send('text/plain', '--es', 'android.intent.extra.TEXT', "'午餐 180'")
+  await until('shared text on the share screen', () => evaluate(() =>
+    location.hash === '#/share' && document.querySelector('#share-text')?.value === '午餐 180'))
+  await shot('41-share-text', '分享選單，文字', '/share', '分享的文字', '#share-text')
+  await click('用 AI 解析並加入待確認')
+  await shot('42-share-text-review', '分享的文字，AI 解析後核對', '/review', '範例語音午餐', 'section:last-of-type h2')
+
+  const fixtureImage = '/sdcard/Pictures/jizhang-share-fixture.png'
+  adb('push', fileURLToPath(new URL('./share-fixture-receipt.png', import.meta.url)), fixtureImage)
+  adb('shell', 'pm grant ' + app + ' android.permission.READ_MEDIA_IMAGES')
+  adb('shell', 'am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://' + fixtureImage)
+  const imageUri = await until('MediaStore entry for the share fixture image', () => {
+    const rows = adb('shell', 'content query --uri content://media/external/images/media --projection _id '
+      + '--where "_display_name=\'jizhang-share-fixture.png\'"').toString()
+    const found = rows.match(/_id=(\d+)/)
+    return found && 'content://media/external/images/media/' + found[1]
+  })
+  send('image/png', '--grant-read-uri-permission', '--eu', 'android.intent.extra.STREAM', imageUri)
+  await until('shared image on the share screen', () => evaluate(() =>
+    location.hash === '#/share' && document.querySelectorAll('img.receipt-thumb').length === 1))
+  await shot('43-share-image', '分享選單，截圖或照片', '/share', '用裝置 OCR 讀取（不上傳）', 'img.receipt-thumb')
+  const reviewBatches = await evaluate(() => document.querySelectorAll('details').length)
+  await click('用裝置 OCR 讀取（不上傳）')
+  await until('shared image in review', () => evaluate(count =>
+    location.hash === '#/review' && document.querySelectorAll('details').length > count, reviewBatches))
+  await shot('44-share-image-review', '分享的圖片，OCR 後核對', '/review', '核對收據照片', 'section:last-of-type .tx-item')
+
+  send('text/plain', '--es', 'android.intent.extra.TEXT', "'商家：範例書店\n2026/11/28\n合計 350'")
+  await shot('45-share-receipt', '分享收據文字，直接進入發票匯入', '/invoice', '發票號碼（一般收據可留白）', '#invoice-number')
+
   assert.deepEqual(await evaluate(() => window.galleryFixture.violations), [])
-  assert.equal(captures.length, 42)
+  assert.equal(captures.length, 47)
 } finally {
   socket.close()
 }

@@ -21,6 +21,7 @@ export const router = createRouter({
     { path: '/video', name: 'video', component: () => import('./views/VideoView.vue'), meta: { tab: 'home' } },
     { path: '/mail', name: 'mail', component: () => import('./views/MailView.vue'), meta: { tab: 'home' } },
     { path: '/invoice', name: 'invoice', component: InvoiceView, meta: { tab: 'home' } },
+    { path: '/share', name: 'share', component: () => import('./views/ShareView.vue'), meta: { tab: 'home' } },
     { path: '/setup', name: 'setup', component: SetupView, meta: { bare: true } },
   ],
 })
