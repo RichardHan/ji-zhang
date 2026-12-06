@@ -73,14 +73,6 @@ class LocalAiPlugin : Plugin() {
                 expectedBytes = 2_588_147_712L,
                 sha256 = "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c",
             ),
-            ModelSpec(
-                id = "qwen3.5-0.8b-vl",
-                name = "Qwen 3.5 0.8B VL（輕量備選，省空間）",
-                fileName = "Qwen3.5-0.8B-VL_int8.litertlm",
-                url = "https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/7c656dc9e84b135df6b702e54fbe14a05c67abb8/Qwen3.5-0.8B-VL_int8.litertlm",
-                expectedBytes = 1_303_724_032L,
-                sha256 = "7413f51eafb82e7cf0b707fa506eddfc76c10433b26fa8f0dc2f051970d2feb5",
-            ),
         )
 
         private fun specFor(id: String?): ModelSpec =

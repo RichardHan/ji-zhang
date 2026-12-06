@@ -68,12 +68,6 @@ export const LOCAL_MODELS: LocalModelSpec[] = [
     sizeBytes: 2_588_147_712,
     description: '約 2.59 GB，Google 實測 S26 Ultra GPU 達 52 tok/s，文字與台灣電子發票辨識均衡。',
   },
-  {
-    id: 'qwen3.5-0.8b-vl',
-    label: 'Qwen 3.5 0.8B VL（輕量備選，省空間）',
-    sizeBytes: 1_303_724_032,
-    description: '約 1.30 GB，體積少一半、也支援圖片，但細小發票字體較吃力。',
-  },
 ]
 
 export function getLocalModelSpec(id: LocalModelId): LocalModelSpec {
