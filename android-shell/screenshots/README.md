@@ -35,6 +35,17 @@ to the running app (warm start) and captures the screen it lands on with the
 fixture camera and speech results (`38-quick-voice`, `39-quick-photo`,
 `40-quick-manual`). The launcher widget itself is not captured.
 
+## Share sheet
+
+The app is also a share target: `ACTION_SEND` of text or `.eml` and `ACTION_SEND` /
+`ACTION_SEND_MULTIPLE` of `image/*` open `MainActivity`. After the quick-entry captures the
+harness sends the same intents another app would (`am start -a android.intent.action.SEND`):
+free-form text (`41-share-text`, `42-share-text-review`), a fabricated receipt PNG
+(`share-fixture-receipt.png`, pushed to the emulator's Pictures folder and shared as a
+`content://media/...` URI; `43-share-image`, `44-share-image-review`) and receipt text that goes
+straight to the invoice import (`45-share-receipt`). The image goes through the real native
+copy, downscale and on-device OCR; the AI call is answered by the fixture. Warm start only.
+
 ## Screen inventory
 
 | Route | App screen and implemented states | Gallery |
@@ -47,6 +58,7 @@ fixture camera and speech results (`38-quick-voice`, `39-quick-photo`,
 | `/summary` | Month navigation, empty/populated category chart, optional AI observation and errors | Populated, AI observation, empty |
 | `/settings` | Account, linked sheet, create/replace/disconnect sheet, key/model/custom model, saved notice and errors | Existing settings, disconnect and create confirmations, saved |
 | `/invoice` | Text/QR/file input, candidate editor, share handling, duplicate/missing-field and parse errors | Input, candidate |
+| `/share` | Text or screenshots shared from the Android share sheet, AI or on-device OCR choice, failed images kept for retry | Shared text, AI result in review, shared image, OCR result in review |
 | `/mail` | Paste/file/share, attachment chooser, bill summary, card purchase/refund/reversal/decline, invoice candidate | Input, bill, card purchase, invoice candidate, declined card |
 | `/video` | Capture/file input, optional audio, processing, candidate list, transcript and notice | Input, candidate |
 | `/location` | Consent and lookup options, tracking, qualifying stay, optional place lookup, suggestions/no suggestions and errors | Input, detected stay, suggestions |
