@@ -560,3 +560,88 @@ test('image parsing cannot route to text-only models when the catalog has no eli
   await assert.rejects(resolveModelCandidates('vision','auto-free',''),/沒有免費的圖片模型/)
   assert.ok(!fallbackCandidateIds('vision').includes(FALLBACK_MODEL))
 })
+
+// #11: payment notifications queued natively are drained into the 待確認 list.
+function fakeQueue(items) {
+  const queue = {
+    items: [...items],
+    acked: [],
+    pending: async () => ({ items: queue.items.map((entry) => ({ ...entry })) }),
+    ack: async ({ ids }) => {
+      queue.acked.push(...ids)
+      queue.items = queue.items.filter((entry) => !ids.includes(entry.id))
+    },
+  }
+  return queue
+}
+const pushPosted = Date.parse('2026-12-06T12:30:00+08:00')
+const linePay = { id: 'a'.repeat(64), packageName: 'jp.naver.line.android', title: 'LINE Pay', text: '付款完成\n商店名稱：範例茶舖\n付款金額：NT$120', postedAt: pushPosted }
+const otp = { id: 'b'.repeat(64), packageName: 'com.esunbank', title: '玉山銀行', text: '您的交易驗證碼為 000000，消費金額 NT$1,000', postedAt: pushPosted }
+
+test('captured notifications become pending drafts once, never booked, and survive re-delivery', async () => {
+  const { drainNotificationQueue } = await server.ssrLoadModule('/src/notificationCapture.ts')
+  const queue = fakeQueue([linePay, otp])
+  assert.equal(await drainNotificationQueue(app, queue, async () => false), 1)
+  assert.deepEqual(queue.acked.sort(), [linePay.id, otp.id].sort())
+  assert.equal(queue.items.length, 0)
+  const [batch] = app.pendingBatches.value
+  assert.equal(batch.source, 'notification')
+  assert.deepEqual(batch.drafts, [{ date: '2026-12-06', amount: 120, category: '餐飲', account: '行動支付', note: '範例茶舖', type: '支出' }])
+  assert.match(batch.mailDetail, /LINE Pay · 2026-12-06 12:30/)
+  assert.equal(ledger.get(book).rows.length, 0)
+
+  // The app was killed before ack: the same notification is delivered again.
+  const again = fakeQueue([linePay])
+  assert.equal(await drainNotificationQueue(app, again, async () => false), 0)
+  assert.deepEqual(again.acked, [linePay.id])
+  assert.equal(app.pendingBatches.value.length, 1)
+
+  // Confirmed, then re-delivered: the sheet marker prevents a second pending item.
+  await app.confirmPendingBatch(batch.id)
+  assert.deepEqual(ledger.get(book).rows.map((row) => row[1]), [120])
+  const late = fakeQueue([linePay])
+  assert.equal(await drainNotificationQueue(app, late, async () => false), 0)
+  assert.deepEqual(late.acked, [linePay.id])
+  assert.deepEqual(app.pendingBatches.value, [])
+})
+
+test('a busy review queue leaves notifications queued natively for the next drain', async () => {
+  const { drainNotificationQueue } = await server.ssrLoadModule('/src/notificationCapture.ts')
+  const queue = fakeQueue([linePay])
+  app.state.loading = true
+  try {
+    assert.equal(await drainNotificationQueue(app, queue, async () => false), 0)
+  } finally {
+    app.state.loading = false
+  }
+  assert.deepEqual(queue.acked, [])
+  assert.equal(queue.items.length, 1)
+  assert.equal(await drainNotificationQueue(app, queue, async () => false), 1)
+  assert.equal(queue.items.length, 0)
+})
+
+test('the AI fallback only runs when opted in and only for notifications without an amount', async () => {
+  const { drainNotificationQueue } = await server.ssrLoadModule('/src/notificationCapture.ts')
+  await app.saveSettings({ aiProvider: 'openrouter', openRouterKey: 'fixture-key', textModelMode: 'manual', model: 'fixture/model:free' })
+  const vague = { id: 'c'.repeat(64), packageName: 'com.jkos.app', title: '街口支付', text: '您已於「範例麵店」付款，金額九十五元', postedAt: pushPosted }
+  modelResult = [{ date: '2026-12-06', amount: 95, currency: 'TWD', category: '餐飲', account: '行動支付', note: '範例麵店', type: '支出' }]
+  let calls = 0
+  const counting = (input, init) => { if (new URL(input).hostname === 'openrouter.ai') calls++; return googleFixture(input, init) }
+  globalThis.fetch.mock.mockImplementation(counting)
+  // Off: the draft keeps amount 0 and asks the user; nothing is sent to OpenRouter.
+  assert.equal(await drainNotificationQueue(app, fakeQueue([vague]), async () => false), 1)
+  assert.equal(calls, 0)
+  const [manual] = app.pendingBatches.value
+  assert.equal(manual.drafts[0].amount, 0)
+  assert.equal(manual.drafts[0].note, '範例麵店')
+  assert.match(manual.notice, /沒有讀到金額/)
+  await assert.rejects(app.confirmPendingBatch(manual.id), /補齊/)
+  await app.discardPendingBatch(manual.id)
+  // On: OpenRouter fills the amount.
+  const queue = fakeQueue([{ ...vague, id: 'd'.repeat(64) }])
+  assert.equal(await drainNotificationQueue(app, queue, async () => true), 1)
+  assert.equal(calls, 1)
+  assert.equal(app.pendingBatches.value[0].drafts[0].amount, 95)
+  assert.match(app.pendingBatches.value[0].notice, /AI 解析/)
+  await app.saveSettings({ aiProvider: 'auto', openRouterKey: '', textModelMode: 'auto-free', model: '' })
+})

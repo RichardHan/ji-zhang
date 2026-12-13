@@ -30,6 +30,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         registerPlugin(ReceiptPhotoPlugin.class);
         registerPlugin(StayLocationPlugin.class);
         registerPlugin(VideoReceiptPlugin.class);
+        registerPlugin(NotificationCapturePlugin.class);
         super.onCreate(savedInstanceState);
     }
 

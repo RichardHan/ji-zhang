@@ -46,6 +46,16 @@ free-form text (`41-share-text`, `42-share-text-review`), a fabricated receipt P
 straight to the invoice import (`45-share-receipt`). The image goes through the real native
 copy, downscale and on-device OCR; the AI call is answered by the fixture. Warm start only.
 
+## Payment-notification capture
+
+The last two screens exercise the real `NotificationCaptureService` on the
+emulator. The harness grants notification access with
+`adb shell cmd notification allow_listener`, turns the feature on, allowlists
+`com.android.shell` as a custom app, and posts one fabricated LINE Pay-style
+notification with `adb shell cmd notification post`. The listener queues it on
+the device and the app drains it into 待確認 (`46-notification-settings`,
+`47-review-notification`). Access is revoked again afterwards.
+
 ## Screen inventory
 
 | Route | App screen and implemented states | Gallery |
@@ -57,6 +67,7 @@ copy, downscale and on-device OCR; the AI call is answered by the fixture. Warm 
 | `/list` | Ledger search, empty results, edit form, delete confirmation, refresh error | Populated, edit, delete confirmation, no matches |
 | `/summary` | Month navigation, empty/populated category chart, optional AI observation and errors | Populated, AI observation, empty |
 | `/settings` | Account, linked sheet, create/replace/disconnect sheet, key/model/custom model, saved notice and errors | Existing settings, disconnect and create confirmations, saved |
+| `/notifications` | Payment-notification switch, access / service / battery status with recovery steps (Android 13+ restricted settings, rebind, 不受限制), preset and custom app allowlist, AI fallback opt-in, privacy notes | Running with one custom app; the resulting 推播通知 draft on `/review` |
 | `/invoice` | Text/QR/file input, candidate editor, share handling, duplicate/missing-field and parse errors | Input, candidate |
 | `/share` | Text or screenshots shared from the Android share sheet, AI or on-device OCR choice, failed images kept for retry | Shared text, AI result in review, shared image, OCR result in review |
 | `/mail` | Paste/file/share, attachment chooser, bill summary, card purchase/refund/reversal/decline, invoice candidate | Input, bill, card purchase, invoice candidate, declined card |
