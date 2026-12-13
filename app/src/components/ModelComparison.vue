@@ -108,7 +108,6 @@ async function compare() {
   const candidates: { title: string; provider: AiProvider; choice: ComparisonChoice }[] = [
     { title: 'Gemma 4 E2B', provider: new LocalProvider('gemma-4-e2b'), choice: { kind: task, localId: 'gemma-4-e2b' } },
     { title: 'Gemini Nano', provider: new LocalProvider(undefined, 'nano'), choice: { kind: task, nano: true } },
-    { title: 'Qwen 3.5 0.8B', provider: new LocalProvider('qwen3.5-0.8b-vl'), choice: { kind: task, localId: 'qwen3.5-0.8b-vl' } },
     { title: 'OpenRouter 自動免費', provider: cloud(), choice: { kind: task } },
   ]
   if (custom.value && customId.value) {
