@@ -73,15 +73,10 @@ class LocalAiPlugin : Plugin() {
                 expectedBytes = 2_588_147_712L,
                 sha256 = "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c",
             ),
-            ModelSpec(
-                id = "qwen3.5-0.8b-vl",
-                name = "Qwen 3.5 0.8B VL（輕量備選，省空間）",
-                fileName = "Qwen3.5-0.8B-VL_int8.litertlm",
-                url = "https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/7c656dc9e84b135df6b702e54fbe14a05c67abb8/Qwen3.5-0.8B-VL_int8.litertlm",
-                expectedBytes = 1_303_724_032L,
-                sha256 = "7413f51eafb82e7cf0b707fa506eddfc76c10433b26fa8f0dc2f051970d2feb5",
-            ),
         )
+
+        /** Files of models no longer offered (Qwen 3.5 0.8B VL: slow and less accurate on device). */
+        private val RETIRED_MODEL_FILES = listOf("Qwen3.5-0.8B-VL_int8.litertlm")
 
         private fun specFor(id: String?): ModelSpec =
             MODELS.firstOrNull { it.id == id } ?: MODELS.first { it.id == DEFAULT_MODEL_ID }
@@ -106,6 +101,23 @@ class LocalAiPlugin : Plugin() {
         val dir = File(base, "models")
         if (!dir.exists()) dir.mkdirs()
         return dir
+    }
+
+    override fun load() {
+        super.load()
+        scope.launch { removeRetiredModelFiles() }
+    }
+
+    /** Frees space taken by retired models, since the settings screen can no longer delete them. */
+    private fun removeRetiredModelFiles() {
+        val cacheFiles = File(context.cacheDir, "litert-lm").listFiles().orEmpty()
+        for (name in RETIRED_MODEL_FILES) {
+            val leftovers = listOf(File(modelsDir(), name), File(modelsDir(), "$name.part")) +
+                cacheFiles.filter { it.isFile && (it.name.startsWith(name + "_") || it.name.startsWith("$name.")) }
+            for (file in leftovers) {
+                if (file.exists() && !file.delete()) Log.w(TAG, "Could not remove retired model file ${file.name}")
+            }
+        }
     }
 
     private fun modelFile(spec: ModelSpec): File = File(modelsDir(), spec.fileName)

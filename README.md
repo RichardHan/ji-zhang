@@ -6,7 +6,7 @@
 - 輸入「午餐 120 信用卡」或「昨天晚餐 350 搭車 180」，或選取收據／電子發票照片，AI 解析後請你確認再寫入
 - 也提供手動記帳、明細修改／刪除，以及本月收支與分類圖表
 - OpenRouter 預設會自動選免費模型（文字與視覺分開）；也可在設定裡改選任何免費或付費模型
-- 本機（離線）支援 LiteRT-LM（預設 Gemma 4 E2B 2.59 GB，另有 Qwen 3.5 0.8B VL 1.30 GB 輕量備選）與系統內建 Gemini Nano 備援，可在設定管理下載
+- 本機（離線）支援 LiteRT-LM（Gemma 4 E2B 2.59 GB）與系統內建 Gemini Nano 備援，可在設定管理下載
 - OpenRouter 金鑰只存在手機裡，不會進這個 repo
 
 完整的 Google Cloud、OAuth、GitHub 變數與安裝步驟，請看 **[docs/android-apk.md](docs/android-apk.md)**。

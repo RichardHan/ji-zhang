@@ -49,8 +49,9 @@ function parseMode(value: string): ModelSelectionMode {
   return value === 'manual' ? 'manual' : 'auto-free'
 }
 
-function parseLocalModel(value: string): LocalModelId {
-  return value === 'qwen3.5-0.8b-vl' ? 'qwen3.5-0.8b-vl' : 'gemma-4-e2b'
+/** Only Gemma 4 E2B remains; a saved retired id (e.g. the removed Qwen 3.5 0.8B) falls back to it. */
+function parseLocalModel(_value: string): LocalModelId {
+  return 'gemma-4-e2b'
 }
 
 async function getSpeechDraft(): Promise<SpeechDraft | null> {

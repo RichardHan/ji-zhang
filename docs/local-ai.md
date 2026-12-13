@@ -14,12 +14,11 @@
 1. **主要本機模型：LiteRT-LM + Gemma 4 E2B（預設）**
    - 檔案：`gemma-4-E2B-it.litertlm`（約 **2.59 GB**，來自 Hugging Face `litert-community/gemma-4-E2B-it-litert-lm`，Apache-2.0、免登入、支援斷點續傳）。
    - 理由：單一多模態模型可同時處理中文口語／打字記帳與收據／電子發票照片；Google 官方在 S26 Ultra 上實測 GPU 解碼約 52 tok/s（Prefill 3,808 tok/s），表現最均衡。GPU 初始化失敗時會自動改用 CPU。
-2. **輕量備選模型：Qwen 3.5 0.8B VL（可選）**
-   - 檔案：`Qwen3.5-0.8B-VL_int8.litertlm`（約 **1.30 GB**，來自 `litert-community/Qwen3.5-0.8B`）。
-   - 理由：體積少一半且仍保留視覺能力，適合手機空間較吃緊時使用；缺點是台灣電子發票等細小字體的辨識力較 Gemma 4 E2B 弱。
-3. **免下載系統備援：Gemini Nano（ML Kit GenAI Prompt API）**
+2. **免下載系統備援：Gemini Nano（ML Kit GenAI Prompt API）**
    - S26 Ultra 在官方支援名單（`nano-v3`，含 `ImagePart` 圖片輸入）。
    - 只要系統 AICore 已備好 Nano，不需再下載 GB 級檔案就能離線使用（可在設定關閉；有前景與配額限制）。
+
+> 2026-12-13 起移除 Qwen 3.5 0.8B VL：實機比較同一份收據約 44 秒（Gemma 4 E2B 約 7 秒、Gemini Nano 約 8 秒），日期也解析錯誤。已下載的 Qwen 檔案會在 App 啟動時自動刪除以釋放空間。
 
 ## 下載管理
 

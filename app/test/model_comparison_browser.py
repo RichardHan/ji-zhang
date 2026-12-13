@@ -10,7 +10,7 @@ from voice_source_browser import AUTH_MODULE
 LOCAL_MODULE = """
 async function parse(options) {
   window.localCalls.push(options)
-  if (window.failQwen && options.modelId.startsWith('qwen')) throw Error('模擬失敗')
+  if (window.failGemma && options.runtime !== 'nano') throw Error('模擬失敗')
   return {text: '{"transactions":[{"amount":120}]}', modelUsed:options.runtime === 'nano' ? 'gemini-nano' : options.modelId + ' (GPU)'}
 }
 export const LocalAi = {
@@ -59,7 +59,7 @@ def scenario(browser, url):
     panel.get_by_label("比較用文字").fill("午餐 120")
     panel.get_by_role("button", name="開始比較").click()
     expect(panel.get_by_text("回應模型 test/free:free-resolved")).to_be_visible()
-    assert [c["prompt"] for c in page.evaluate("window.localCalls")] == ["午餐 120"] * 3
+    assert [c["prompt"] for c in page.evaluate("window.localCalls")] == ["午餐 120"] * 2
     assert calls[0]["messages"][-1]["content"] == "午餐 120"
     expect(panel.get_by_text("回應模型 gemini-nano")).to_be_visible()
     panel.get_by_role("button", name="選用Gemini Nano").click()
@@ -86,11 +86,11 @@ def scenario(browser, url):
     panel.get_by_role("checkbox").check()
     panel.locator(".picker-toggle").click()
     panel.locator(".model-item").filter(has_text="test/custom").click()
-    page.evaluate("window.failQwen = true")
+    page.evaluate("window.failGemma = true")
     panel.get_by_role("button", name="開始比較").click()
     expect(panel.get_by_text("回應模型 test/custom-resolved")).to_be_visible()
     expect(panel.get_by_text("模擬失敗")).to_be_visible()
-    assert [c["runtime"] for c in page.evaluate("window.localCalls.slice(1)")] == ["litert", "nano", "litert"]
+    assert [c["runtime"] for c in page.evaluate("window.localCalls.slice(1)")] == ["litert", "nano"]
     image = calls[1]["messages"][-1]["content"][1]["image_url"]["url"]
     assert image.startswith("data:image/jpeg;base64,")
     assert calls[2]["messages"][-1]["content"][1]["image_url"]["url"] == image
@@ -112,11 +112,11 @@ def scenario(browser, url):
     transcript = panel.get_by_label("比較用逐字稿")
     expect(transcript).to_have_value("車票 350")
     transcript.fill("車票 390 現金")
-    page.evaluate("window.nanoUnavailable = false; window.failQwen = false; window.localCalls = []")
+    page.evaluate("window.nanoUnavailable = false; window.failGemma = false; window.localCalls = []")
     panel.get_by_role("button", name="開始比較").click()
     expect(panel.get_by_text("回應模型 test/free:free-resolved")).to_be_visible()
     assert page.evaluate("window.speechCalls") == [{}]
-    assert [c["prompt"] for c in page.evaluate("window.localCalls")] == ["車票 390 現金"] * 3
+    assert [c["prompt"] for c in page.evaluate("window.localCalls")] == ["車票 390 現金"] * 2
     assert calls[-1]["messages"][-1]["content"] == "車票 390 現金"
     assert set(sheets) <= {"GET"}
     print("PASS text, identical resized image, edited voice transcript, failed local model, custom selection and save")
