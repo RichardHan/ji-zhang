@@ -15,6 +15,7 @@ export const router = createRouter({
     { path: '/list', name: 'list', component: ListView, meta: { tab: 'list' } },
     { path: '/summary', name: 'summary', component: SummaryView, meta: { tab: 'summary' } },
     { path: '/settings', name: 'settings', component: SettingsView, meta: { tab: 'settings' } },
+    { path: '/notifications', name: 'notifications', component: () => import('./views/NotificationsView.vue'), meta: { tab: 'settings' } },
     { path: '/add', name: 'add', component: AddView, meta: { tab: 'home' } },
     { path: '/review', name: 'review', component: ReviewView, meta: { tab: 'home' } },
     { path: '/location', name: 'location', component: () => import('./views/LocationView.vue'), meta: { tab: 'home' } },

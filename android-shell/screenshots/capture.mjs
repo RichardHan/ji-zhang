@@ -74,6 +74,7 @@ const headings = {
   '/setup': '拾帳', '/': '記一筆', '/add': '手動記帳', '/review': '待確認入帳',
   '/list': '明細', '/summary': '月報', '/settings': '設定', '/invoice': '匯入電子發票／收據',
   '/mail': '匯入 Gmail 郵件', '/video': '影片記帳', '/location': '停留記帳建議',
+  '/notifications': '推播通知記帳',
 }
 
 function snapshot() {
@@ -463,8 +464,51 @@ try {
   deepLink('manual')
   await shot('40-quick-manual', '桌面捷徑，手動輸入', '/add', '從桌面捷徑開啟手動輸入')
 
+  // Payment-notification capture (#11), end to end on the emulator: grant 通知存取權 with
+  // adb (a user does this in Android settings), turn the feature on, allowlist the shell
+  // package as a custom app, post a fabricated LINE Pay-style notification from it and
+  // check that the listener service queued it and the app drained it into 待確認.
+  const app = 'com.richardhan.jizhang'
+  adb('shell', 'cmd', 'notification', 'allow_listener', app + '/' + app + '.NotificationCaptureService')
+  await go('/notifications')
+  await until('notification capture switch', () => evaluate(() => {
+    const box = [...document.querySelectorAll('label')].find(node => node.textContent.includes('開啟推播通知記帳'))?.querySelector('input')
+    if (!box || box.disabled) return false
+    if (!box.checked) box.click()
+    return true
+  }))
+  await fill('input[aria-label="套件名稱"]', 'com.android.shell')
+  await click('加入')
+  await screen('/notifications', '運作中，監聽 1 個 App')
+  await shot('41-notification-settings', '推播通知記帳設定', '/notifications', '運作中，監聽 1 個 App', '[aria-label="推播通知記帳狀態"]')
+  await go('/review')
+  adb('logcat', '-c')
+  // Android 13+ drops notifications from apps without POST_NOTIFICATIONS, shell included.
+  try {
+    adb('shell', 'pm', 'grant', 'com.android.shell', 'android.permission.POST_NOTIFICATIONS')
+  } catch (error) {
+    console.log('pm grant POST_NOTIFICATIONS to shell: ' + String(error.stderr ?? error).trim())
+  }
+  // Single quotes keep NT$ literal in the device shell.
+  // adbd runs as root here; post as the shell user (uid 2000) so the notification belongs
+  // to com.android.shell like it does from a normal `adb shell`.
+  console.log('Posted fixture notification: ' + adb('shell', "su 2000 cmd notification post -S bigtext -t 'LINE Pay' jizhang-fixture '付款完成，商店名稱：範例茶舖，付款金額：NT$135'").toString().trim())
+  try {
+    await screen('/review', '通知來源：com.android.shell')
+  } catch (error) {
+    const status = await evaluate(() => window.Capacitor.Plugins.NotificationCapture.getStatus()).catch(e => String(e))
+    console.error('NotificationCapture status: ' + JSON.stringify(status))
+    console.error('Listener log:\n' + adb('logcat', '-d', '-s', 'NotificationCapture:*', 'Capacitor/Console:*').toString().slice(-4000))
+    console.error('Notification list:\n' + adb('shell', 'cmd notification list').toString())
+    console.error('Notification dump:\n' + adb('shell', 'dumpsys notification --noredact | grep -n -i -E "shell_cmd|jizhang|com.android.shell" | head -40').toString())
+    console.error('System log:\n' + adb('logcat', '-d', '-t', '300').toString().split('\n').filter(line => /otif|shell/i.test(line)).slice(-60).join('\n'))
+    throw error
+  }
+  await shot('42-review-notification', '推播通知產生的待確認記錄', '/review', '通知來源：com.android.shell', 'section:last-of-type')
+  adb('shell', 'cmd', 'notification', 'disallow_listener', app + '/' + app + '.NotificationCaptureService')
+
   assert.deepEqual(await evaluate(() => window.galleryFixture.violations), [])
-  assert.equal(captures.length, 42)
+  assert.equal(captures.length, 44)
 } finally {
   socket.close()
 }

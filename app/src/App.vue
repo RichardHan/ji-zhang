@@ -8,8 +8,11 @@ import { isMailShare } from './mail'
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core'
 import { App as CapacitorApp } from '@capacitor/app'
 import { parseQuickEntryUrl, peekQuick, quickRoute, requestQuick, routeAfterSetup } from './quickEntry'
+import { watchCapturedNotifications } from './notificationCapture'
 
-const { state, hasSheet, hydrate } = useApp()
+const app = useApp()
+const { state, hasSheet, hydrate } = app
+let stopNotifications: (() => void) | undefined
 const route = useRoute()
 const router = useRouter()
 const bare = computed(() => Boolean(route.meta.bare))
@@ -54,8 +57,12 @@ onUnmounted(() => {
 onMounted(async () => {
   await hydrate()
   maybeRedirect()
+  // Payment notifications captured while the app was closed enter the 待確認 list now.
+  stopNotifications = watchCapturedNotifications(app)
   if ((shareRoute.value || peekQuick()) && state.signedIn && hasSheet.value) await router.replace(routeAfterSetup(shareRoute.value))
 })
+
+onUnmounted(() => stopNotifications?.())
 
 watch(
   () => [state.ready, state.signedIn, hasSheet.value, route.name],

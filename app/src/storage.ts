@@ -25,6 +25,7 @@ const KEYS = {
   imageUrl: 'google_image',
   pendingBatches: 'pending_transaction_batches',
   speechDraft: 'pending_speech_draft',
+  notificationAiFallback: 'notification_ai_fallback',
 } as const
 
 async function get(key: string): Promise<string> {
@@ -118,6 +119,8 @@ export const storage = {
   setPendingBatches: (batches: PendingBatch[]) =>
     set(KEYS.pendingBatches, batches.length ? JSON.stringify(batches) : ''),
   getSpeechDraft,
+  getNotificationAiFallback: async (): Promise<boolean> => (await get(KEYS.notificationAiFallback)) === '1',
+  setNotificationAiFallback: (value: boolean) => set(KEYS.notificationAiFallback, value ? '1' : ''),
   saveSpeechDraft: (draft: SpeechDraft) => set(KEYS.speechDraft, JSON.stringify(draft)),
   clearSpeechDraft: async (id: string) => {
     if ((await getSpeechDraft())?.id === id) await set(KEYS.speechDraft, '')

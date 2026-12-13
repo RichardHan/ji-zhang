@@ -35,6 +35,16 @@ to the running app (warm start) and captures the screen it lands on with the
 fixture camera and speech results (`38-quick-voice`, `39-quick-photo`,
 `40-quick-manual`). The launcher widget itself is not captured.
 
+## Payment-notification capture
+
+The last two screens exercise the real `NotificationCaptureService` on the
+emulator. The harness grants notification access with
+`adb shell cmd notification allow_listener`, turns the feature on, allowlists
+`com.android.shell` as a custom app, and posts one fabricated LINE Pay-style
+notification with `adb shell cmd notification post`. The listener queues it on
+the device and the app drains it into 待確認 (`41-notification-settings`,
+`42-review-notification`). Access is revoked again afterwards.
+
 ## Screen inventory
 
 | Route | App screen and implemented states | Gallery |
@@ -46,6 +56,7 @@ fixture camera and speech results (`38-quick-voice`, `39-quick-photo`,
 | `/list` | Ledger search, empty results, edit form, delete confirmation, refresh error | Populated, edit, delete confirmation, no matches |
 | `/summary` | Month navigation, empty/populated category chart, optional AI observation and errors | Populated, AI observation, empty |
 | `/settings` | Account, linked sheet, create/replace/disconnect sheet, key/model/custom model, saved notice and errors | Existing settings, disconnect and create confirmations, saved |
+| `/notifications` | Payment-notification switch, access / service / battery status with recovery steps (Android 13+ restricted settings, rebind, 不受限制), preset and custom app allowlist, AI fallback opt-in, privacy notes | Running with one custom app; the resulting 推播通知 draft on `/review` |
 | `/invoice` | Text/QR/file input, candidate editor, share handling, duplicate/missing-field and parse errors | Input, candidate |
 | `/mail` | Paste/file/share, attachment chooser, bill summary, card purchase/refund/reversal/decline, invoice candidate | Input, bill, card purchase, invoice candidate, declined card |
 | `/video` | Capture/file input, optional audio, processing, candidate list, transcript and notice | Input, candidate |

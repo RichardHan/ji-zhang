@@ -99,6 +99,9 @@
         if (plugin === 'Preferences') return native(plugin, method, options)
         // Capacitor App plugin: delivers the jizhang://add/... quick-entry deep links.
         if (plugin === 'App') return native(plugin, method, options)
+        // Payment-notification capture (#11): the real listener service and its on-device queue.
+        // The harness posts a fabricated notification from the shell package.
+        if (plugin === 'NotificationCapture') return native(plugin, method, options)
         // The emulator is x86_64: report on-device AI as unavailable so every run is deterministic
         // and the native LiteRT-LM / AICore code is never started.
         if (plugin === 'LocalAi' && method === 'getStatus') {
