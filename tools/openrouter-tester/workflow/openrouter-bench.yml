@@ -1,0 +1,89 @@
+# 每小時實測 OpenRouter 免費模型，結果寫到 bench-results 分支（不碰 main、不觸發 APK 建置）。
+# 這個檔要放在 .github/workflows/openrouter-bench.yml（排程只會從預設分支 main 執行）。
+name: OpenRouter free model bench
+
+on:
+  schedule:
+    - cron: "23 * * * *" # 每小時第 23 分（避開整點排隊）
+  workflow_dispatch:
+    inputs:
+      max_requests:
+        description: "這一輪最多幾次請求（空白＝依今日額度自動分配）"
+        required: false
+        default: ""
+  pull_request:
+    branches: [main]
+    paths:
+      - "tools/openrouter-tester/**"
+      - "app/src/ai/parse.ts"
+      - "app/src/constants.ts"
+      - ".github/workflows/openrouter-bench.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openrouter-bench
+  cancel-in-progress: false
+
+jobs:
+  unit-tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Unit tests (offline, no key)
+        working-directory: tools/openrouter-tester
+        run: python3 -m unittest discover -s tests -t . -v
+
+  bench:
+    if: github.event_name != 'pull_request' && github.repository == 'RichardHan/ji-zhang'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Check out tester code (main)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out results branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: bench-results
+          path: bench
+
+      - name: Run bench
+        working-directory: tools/openrouter-tester
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          MAX_REQUESTS: ${{ inputs.max_requests }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OPENROUTER_API_KEY}" ]; then
+            echo "::warning::還沒設定 OPENROUTER_API_KEY secret，這輪跳過"
+            exit 0
+          fi
+          args=(--out "${GITHUB_WORKSPACE}/bench/openrouter")
+          if [ -n "${MAX_REQUESTS}" ]; then args+=(--max-requests "${MAX_REQUESTS}"); fi
+          python3 -m orbench.run "${args[@]}"
+          cat "${GITHUB_WORKSPACE}/bench/openrouter/latest.md" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Commit results
+        working-directory: bench
+        run: |
+          set -euo pipefail
+          git config user.name "openrouter-bench[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A openrouter
+          if git diff --cached --quiet; then echo "沒有新結果"; exit 0; fi
+          git commit -q -m "bench: $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M') 台灣時間"
+          for i in 1 2 3; do
+            git push origin HEAD:bench-results && exit 0
+            git pull --rebase -q origin bench-results
+          done
+          exit 1
