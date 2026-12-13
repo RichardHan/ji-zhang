@@ -29,7 +29,7 @@ export interface DraftTransaction {
 }
 
 export interface ReviewSource {
-  kind: 'location' | 'manual' | 'video' | 'ai-text' | 'voice' | 'photo' | 'invoice' | 'mail-invoice' | 'mail-card'
+  kind: 'location' | 'manual' | 'video' | 'ai-text' | 'voice' | 'photo' | 'invoice' | 'mail-invoice' | 'mail-card' | 'notification'
   notice?: string
   modelUsed?: string
   mailDetail?: string

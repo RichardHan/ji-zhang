@@ -328,6 +328,12 @@ async function onDownloadNano() {
     </div>
 
     <div class="card stack" style="margin-top: 16px">
+      <strong>推播通知記帳</strong>
+      <p class="muted small">讀取你勾選的支付、銀行 App 消費推播，整理成待確認記錄。預設關閉。</p>
+      <router-link class="btn secondary" to="/notifications">設定推播通知記帳</router-link>
+    </div>
+
+    <div class="card stack" style="margin-top: 16px">
       <strong>AI 來源</strong>
       <p class="muted small">
         「自動」會照你排的順序嘗試。手動選來源時不受排序影響。

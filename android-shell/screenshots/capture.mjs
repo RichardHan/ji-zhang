@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { appendFile, mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import { inflateSync } from 'node:zlib'
 
 const destination = 'screenshot-gallery'
@@ -74,6 +75,8 @@ const headings = {
   '/setup': '拾帳', '/': '記一筆', '/add': '手動記帳', '/review': '待確認入帳',
   '/list': '明細', '/summary': '月報', '/settings': '設定', '/invoice': '匯入電子發票／收據',
   '/mail': '匯入 Gmail 郵件', '/video': '影片記帳', '/location': '停留記帳建議',
+  '/share': '分享進來的內容',
+  '/notifications': '推播通知記帳',
 }
 
 function snapshot() {
@@ -463,8 +466,86 @@ try {
   deepLink('manual')
   await shot('40-quick-manual', '桌面捷徑，手動輸入', '/add', '從桌面捷徑開啟手動輸入')
 
+  // Share sheet (#13). These are the intents the Android share sheet sends to MainActivity;
+  // ReceiptPhotoPlugin turns them into events for the web app (warm start).
+  const app = 'com.richardhan.jizhang'
+  const send = (type, ...extra) => adb('shell', ['am', 'start', '-W', '-n', app + '/.MainActivity',
+    '-a', 'android.intent.action.SEND', '-t', type, ...extra].join(' '))
+  send('text/plain', '--es', 'android.intent.extra.TEXT', "'午餐 180'")
+  await until('shared text on the share screen', () => evaluate(() =>
+    location.hash === '#/share' && document.querySelector('#share-text')?.value === '午餐 180'))
+  await shot('41-share-text', '分享選單，文字', '/share', '分享的文字', '#share-text')
+  await click('用 AI 解析並加入待確認')
+  await shot('42-share-text-review', '分享的文字，AI 解析後核對', '/review', '範例語音午餐', 'section:last-of-type h2')
+
+  const fixtureImage = '/sdcard/Pictures/jizhang-share-fixture.png'
+  adb('push', fileURLToPath(new URL('./share-fixture-receipt.png', import.meta.url)), fixtureImage)
+  adb('shell', 'pm grant ' + app + ' android.permission.READ_MEDIA_IMAGES')
+  adb('shell', 'am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://' + fixtureImage)
+  const imageUri = await until('MediaStore entry for the share fixture image', () => {
+    const rows = adb('shell', 'content query --uri content://media/external/images/media --projection _id '
+      + '--where "_display_name=\'jizhang-share-fixture.png\'"').toString()
+    const found = rows.match(/_id=(\d+)/)
+    return found && 'content://media/external/images/media/' + found[1]
+  })
+  send('image/png', '--grant-read-uri-permission', '--eu', 'android.intent.extra.STREAM', imageUri)
+  await until('shared image on the share screen', () => evaluate(() =>
+    location.hash === '#/share' && document.querySelectorAll('img.receipt-thumb').length === 1))
+  await shot('43-share-image', '分享選單，截圖或照片', '/share', '用裝置 OCR 讀取（不上傳）', 'img.receipt-thumb')
+  const reviewBatches = await evaluate(() => document.querySelectorAll('details').length)
+  await click('用裝置 OCR 讀取（不上傳）')
+  await until('shared image in review', () => evaluate(count =>
+    location.hash === '#/review' && document.querySelectorAll('details').length > count, reviewBatches))
+  await shot('44-share-image-review', '分享的圖片，OCR 後核對', '/review', '核對收據照片', 'section:last-of-type .tx-item')
+
+  send('text/plain', '--es', 'android.intent.extra.TEXT', "'商家：範例書店\n2026/11/28\n合計 350'")
+  await shot('45-share-receipt', '分享收據文字，直接進入發票匯入', '/invoice', '發票號碼（一般收據可留白）', '#invoice-number')
+
+
+  // Payment-notification capture (#11), end to end on the emulator: grant 通知存取權 with
+  // adb (a user does this in Android settings), turn the feature on, allowlist the shell
+  // package as a custom app, post a fabricated LINE Pay-style notification from it and
+  // check that the listener service queued it and the app drained it into 待確認.
+  adb('shell', 'cmd', 'notification', 'allow_listener', app + '/' + app + '.NotificationCaptureService')
+  await go('/notifications')
+  await until('notification capture switch', () => evaluate(() => {
+    const box = [...document.querySelectorAll('label')].find(node => node.textContent.includes('開啟推播通知記帳'))?.querySelector('input')
+    if (!box || box.disabled) return false
+    if (!box.checked) box.click()
+    return true
+  }))
+  await fill('input[aria-label="套件名稱"]', 'com.android.shell')
+  await click('加入')
+  await screen('/notifications', '運作中，監聽 1 個 App')
+  await shot('46-notification-settings', '推播通知記帳設定', '/notifications', '運作中，監聽 1 個 App', '[aria-label="推播通知記帳狀態"]')
+  await go('/review')
+  adb('logcat', '-c')
+  // Android 13+ drops notifications from apps without POST_NOTIFICATIONS, shell included.
+  try {
+    adb('shell', 'pm', 'grant', 'com.android.shell', 'android.permission.POST_NOTIFICATIONS')
+  } catch (error) {
+    console.log('pm grant POST_NOTIFICATIONS to shell: ' + String(error.stderr ?? error).trim())
+  }
+  // Single quotes keep NT$ literal in the device shell.
+  // adbd runs as root here; post as the shell user (uid 2000) so the notification belongs
+  // to com.android.shell like it does from a normal `adb shell`.
+  console.log('Posted fixture notification: ' + adb('shell', "su 2000 cmd notification post -S bigtext -t 'LINE Pay' jizhang-fixture '付款完成，商店名稱：範例茶舖，付款金額：NT$135'").toString().trim())
+  try {
+    await screen('/review', '通知來源：com.android.shell')
+  } catch (error) {
+    const status = await evaluate(() => window.Capacitor.Plugins.NotificationCapture.getStatus()).catch(e => String(e))
+    console.error('NotificationCapture status: ' + JSON.stringify(status))
+    console.error('Listener log:\n' + adb('logcat', '-d', '-s', 'NotificationCapture:*', 'Capacitor/Console:*').toString().slice(-4000))
+    console.error('Notification list:\n' + adb('shell', 'cmd notification list').toString())
+    console.error('Notification dump:\n' + adb('shell', 'dumpsys notification --noredact | grep -n -i -E "shell_cmd|jizhang|com.android.shell" | head -40').toString())
+    console.error('System log:\n' + adb('logcat', '-d', '-t', '300').toString().split('\n').filter(line => /otif|shell/i.test(line)).slice(-60).join('\n'))
+    throw error
+  }
+  await shot('47-review-notification', '推播通知產生的待確認記錄', '/review', '通知來源：com.android.shell', 'section:last-of-type')
+  adb('shell', 'cmd', 'notification', 'disallow_listener', app + '/' + app + '.NotificationCaptureService')
+
   assert.deepEqual(await evaluate(() => window.galleryFixture.violations), [])
-  assert.equal(captures.length, 42)
+  assert.equal(captures.length, 49)
 } finally {
   socket.close()
 }
