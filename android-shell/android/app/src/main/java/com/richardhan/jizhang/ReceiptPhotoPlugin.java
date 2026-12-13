@@ -3,6 +3,7 @@ package com.richardhan.jizhang;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.os.Parcelable;
 import android.os.Process;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -13,6 +14,7 @@ import android.provider.MediaStore;
 import android.util.Base64;
 import androidx.activity.result.ActivityResult;
 import androidx.core.content.FileProvider;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -29,13 +31,24 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 
 @CapacitorPlugin(name = "ReceiptPhoto")
 public final class ReceiptPhotoPlugin extends Plugin {
     private boolean selecting;
 
+    // Cold start: the share sheet launched MainActivity with the ACTION_SEND intent, which
+    // onNewIntent never reports. The events below are retained until the web app listens.
+    @Override
+    public void load() {
+        Intent initial = getActivity() == null ? null : getActivity().getIntent();
+        if (ShareEntry.isShare(initial)) handleOnNewIntent(initial);
+    }
+
     @Override
     protected void handleOnNewIntent(Intent intent) {
+        if (handleImageShare(intent)) return;
         if (!Intent.ACTION_SEND.equals(intent.getAction())) return;
         if ("message/rfc822".equals(intent.getType())) {
             Object stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
@@ -77,6 +90,99 @@ public final class ReceiptPhotoPlugin extends Plugin {
         if (text.length() > InvoiceDocument.MAX_TEXT) shared.put("error", "分享文字過長，請一次匯入一張發票。");
         else shared.put("text", text.toString());
         getBridge().execute(() -> notifyListeners("sharedInvoice", shared, true));
+    }
+
+    /**
+     * Screenshots and photos from the share sheet. Each image is copied out of the sender's
+     * content provider into the app cache (the grant ends with the sender's task), decoded with
+     * the same downscale and EXIF rotation as 拍照記帳, OCR'd on the device, and deleted again.
+     * One bad image only marks itself with an error; the others still arrive.
+     */
+    private boolean handleImageShare(Intent intent) {
+        if (!ShareEntry.isShareAction(intent.getAction()) || !ShareEntry.isImageType(intent.getType())) return false;
+        List<Uri> uris = new ArrayList<>();
+        int skipped = 0;
+        try {
+            List<Object> streams = new ArrayList<>();
+            if (Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction())) {
+                ArrayList<Parcelable> many = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                if (many != null) streams.addAll(many);
+            } else {
+                streams.add(intent.getParcelableExtra(Intent.EXTRA_STREAM));
+            }
+            for (Object stream : streams) {
+                if (!(stream instanceof Uri)) continue;
+                if (uris.size() < ShareEntry.MAX_IMAGES) uris.add((Uri) stream);
+                else skipped++;
+            }
+        } catch (RuntimeException e) {
+            uris.clear();
+        }
+        // Consume the extra so a recreated activity does not import the same images again.
+        intent.removeExtra(Intent.EXTRA_STREAM);
+        final int skippedCount = skipped;
+        execute(() -> {
+            JSArray images = new JSArray();
+            for (Uri uri : uris) images.put(readSharedImage(uri));
+            if (uris.isEmpty()) {
+                images.put(new JSObject().put("error", "沒有收到可讀取的圖片。"));
+            }
+            JSObject share = new JSObject().put("images", images);
+            if (skippedCount > 0) share.put("skipped", skippedCount);
+            notifyListeners("sharedImages", share, true);
+        });
+        return true;
+    }
+
+    private JSObject readSharedImage(Uri uri) {
+        JSObject item = new JSObject();
+        File file = null;
+        try {
+            if (!ShareEntry.isSafeStream(uri.getScheme(), uri.getAuthority(),
+                    getContext().getPackageName() + ".fileprovider")) throw new IOException();
+            file = File.createTempFile("share-image-", ".tmp", getContext().getCacheDir());
+            // No pre-check of the grant: a missing permission surfaces as a SecurityException here.
+            try (InputStream in = getContext().getContentResolver().openInputStream(uri);
+                 FileOutputStream out = new FileOutputStream(file)) {
+                if (in == null) throw new IOException();
+                byte[] chunk = new byte[16 * 1024];
+                long total = 0;
+                int n;
+                while ((n = in.read(chunk)) != -1) {
+                    total += n;
+                    if (total > ShareEntry.MAX_IMAGE_BYTES) throw new IOException();
+                    out.write(chunk, 0, n);
+                }
+            }
+            Bitmap bitmap = decode(Uri.fromFile(file));
+            try {
+                float scale = ShareEntry.previewScale(bitmap.getWidth(), bitmap.getHeight(), ShareEntry.PREVIEW_MAX_SIDE);
+                Bitmap preview = scale < 1f
+                        ? Bitmap.createScaledBitmap(bitmap, Math.max(1, Math.round(bitmap.getWidth() * scale)),
+                                Math.max(1, Math.round(bitmap.getHeight() * scale)), true)
+                        : bitmap;
+                try {
+                    ByteArrayOutputStream jpeg = new ByteArrayOutputStream();
+                    preview.compress(Bitmap.CompressFormat.JPEG, 75, jpeg);
+                    item.put("preview", "data:image/jpeg;base64," + Base64.encodeToString(jpeg.toByteArray(), Base64.NO_WRAP));
+                } finally {
+                    if (preview != bitmap) preview.recycle();
+                }
+                try (TextRecognizer recognizer = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build())) {
+                    item.put("text", Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0))).getText());
+                } catch (Exception e) {
+                    // Keep the preview so the user can still use AI or enter the fields by hand.
+                    item.put("text", "");
+                }
+            } finally {
+                bitmap.recycle();
+            }
+        } catch (IOException | RuntimeException | OutOfMemoryError e) {
+            item = new JSObject().put("error", "無法讀取這張圖片，請改選其他圖片或截圖。");
+        } finally {
+            if (file != null) file.delete();
+        }
+        return item;
     }
 
     @PluginMethod
