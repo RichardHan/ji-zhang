@@ -1,57 +1,57 @@
 {
  "models": {
   "google/gemma-4-26b-a4b-it:free": {
-   "cursor": 8,
-   "last_tested": "2026-12-14T23:05:32Z"
+   "cursor": 12,
+   "last_tested": "2026-12-15T17:12:53Z"
   },
   "google/gemma-4-31b-it:free": {
-   "cursor": 8,
-   "last_tested": "2026-12-14T23:06:11Z"
+   "cursor": 12,
+   "last_tested": "2026-12-15T17:12:56Z"
   },
   "liquid/lfm-3-1.7b:free": {
-   "cursor": 7,
-   "last_tested": "2026-12-14T23:06:21Z"
+   "cursor": 11,
+   "last_tested": "2026-12-15T17:05:11Z"
   },
   "meta/muse-ember-1.1:free": {
-   "cursor": 7,
-   "last_tested": "2026-12-14T23:06:23Z"
+   "cursor": 11,
+   "last_tested": "2026-12-15T17:05:14Z"
   },
   "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
-   "cursor": 7,
-   "last_tested": "2026-12-14T23:06:31Z"
+   "cursor": 11,
+   "last_tested": "2026-12-15T17:08:17Z"
   },
   "nvidia/nemotron-3-ultra-550b-a55b:free": {
-   "cursor": 7,
-   "last_tested": "2026-12-14T23:06:47Z"
+   "cursor": 11,
+   "last_tested": "2026-12-15T17:08:21Z"
   },
   "nvidia/nemotron-3.5-lightning:free": {
-   "cursor": 7,
-   "last_tested": "2026-12-14T23:06:54Z"
+   "cursor": 11,
+   "last_tested": "2026-12-15T17:08:35Z"
   },
   "nvidia/nemotron-3.5-super-vl:free": {
-   "cursor": 7,
-   "last_tested": "2026-12-14T23:06:58Z"
+   "cursor": 11,
+   "last_tested": "2026-12-15T17:11:38Z"
   },
   "recursive/flint-v1.1:free": {
-   "cursor": 7,
-   "last_tested": "2026-12-14T23:07:34Z"
+   "cursor": 11,
+   "last_tested": "2026-12-15T17:12:39Z"
   },
   "scaledown/toolcall:free": {
-   "cursor": 7,
-   "last_tested": "2026-12-14T23:07:38Z"
+   "cursor": 11,
+   "last_tested": "2026-12-15T17:12:42Z"
   },
   "z-ai/glm-5.3:free": {
-   "cursor": 4,
-   "last_tested": "2026-12-14T23:05:25Z"
+   "cursor": 8,
+   "last_tested": "2026-12-15T17:12:46Z"
   },
   "~recursive/flint-latest:free": {
-   "cursor": 7,
-   "last_tested": "2026-12-14T23:06:11Z"
+   "cursor": 11,
+   "last_tested": "2026-12-15T17:13:30Z"
   },
   "~z-ai/glm-latest:free": {
-   "cursor": 4,
-   "last_tested": "2026-12-14T23:05:29Z"
+   "cursor": 8,
+   "last_tested": "2026-12-15T17:12:49Z"
   }
  },
- "updated_at": "2026-12-14T22:59:05Z"
+ "updated_at": "2026-12-15T16:53:13Z"
 }
