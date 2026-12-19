@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "note": "合成測試資料，沒有真實個資。today 固定，結果才可重現。",
+  "today": "2026-12-13",
+  "cases": [
+    {
+      "id": "say-lunch-card",
+      "kind": "text",
+      "prompt": "text",
+      "input": "午餐 120 信用卡",
+      "expected": {"transactions": [
+        {"amount": 120, "currency": "TWD", "date": ["", "2026-12-13"], "category": ["餐飲"], "type": "支出", "account": "信用卡"}
+      ]},
+      "why": "最基本的一句話記帳"
+    },
+    {
+      "id": "say-yesterday-two",
+      "kind": "text",
+      "prompt": "text",
+      "input": "昨天晚餐 350 搭車 180",
+      "expected": {"transactions": [
+        {"amount": 350, "currency": "TWD", "date": "2026-12-12", "category": ["餐飲"], "type": "支出"},
+        {"amount": 180, "currency": "TWD", "date": "2026-12-12", "category": ["交通"], "type": "支出"}
+      ]},
+      "why": "相對日期與一句兩筆"
+    },
+    {
+      "id": "say-kyoto-yen",
+      "kind": "text",
+      "prompt": "text",
+      "input": "前天在京都買御守 800 日圓 現金",
+      "expected": {"transactions": [
+        {"amount": 800, "currency": "JPY", "date": "2026-12-11", "category": ["購物", "其他", "娛樂"], "type": "支出", "account": "現金"}
+      ]},
+      "why": "外幣不能記成台幣"
+    },
+    {
+      "id": "say-clinic-date",
+      "kind": "text",
+      "prompt": "text",
+      "input": "12/10 診所掛號費 150 現金",
+      "expected": {"transactions": [
+        {"amount": 150, "currency": "TWD", "date": "2026-12-10", "category": ["醫療"], "type": "支出", "account": "現金"}
+      ]},
+      "why": "月/日 日期"
+    },
+    {
+      "id": "say-salary-income",
+      "kind": "text",
+      "prompt": "text",
+      "input": "這個月薪水 52000 轉帳",
+      "expected": {"transactions": [
+        {"amount": 52000, "currency": "TWD", "date": ["", "2026-12-13", "2026-12-01"], "category": ["薪水"], "type": "收入", "account": "轉帳"}
+      ]},
+      "why": "收入要標成收入"
+    },
+    {
+      "id": "ocr-familymart-dollar",
+      "kind": "text",
+      "prompt": "text",
+      "receipt": "tw-familymart-dollar",
+      "input_prefix": "幫我記這張收據（手機 OCR 文字）：\n",
+      "expected_from_receipt": true,
+      "why": "手機 OCR 後交給文字模型；只有 $ 但是台灣店家"
+    },
+    {
+      "id": "ocr-lawson-kanji-yen",
+      "kind": "text",
+      "prompt": "text",
+      "receipt": "jp-lawson-kanji-yen",
+      "input_prefix": "幫我記這張收據（手機 OCR 文字）：\n",
+      "expected_from_receipt": true,
+      "why": "手機 OCR 後交給文字模型；只有円字"
+    },
+    {"id": "img-tw-familymart-dollar", "kind": "image", "prompt": "vision", "receipt": "tw-familymart-dollar", "expected_from_receipt": true},
+    {"id": "img-tw-minguo-711", "kind": "image", "prompt": "vision", "receipt": "tw-minguo-711", "expected_from_receipt": true},
+    {"id": "img-tw-thsr-ntd", "kind": "image", "prompt": "vision", "receipt": "tw-thsr-ntd", "expected_from_receipt": true},
+    {"id": "img-jp-lawson-kanji-yen", "kind": "image", "prompt": "vision", "receipt": "jp-lawson-kanji-yen", "expected_from_receipt": true},
+    {"id": "img-jp-uniqlo-yen-symbol", "kind": "image", "prompt": "vision", "receipt": "jp-uniqlo-yen-symbol", "expected_from_receipt": true},
+    {"id": "img-us-starbucks-dollar", "kind": "image", "prompt": "vision", "receipt": "us-starbucks-dollar", "expected_from_receipt": true},
+    {"id": "img-fr-cafe-euro-comma", "kind": "image", "prompt": "vision", "receipt": "fr-cafe-euro-comma", "expected_from_receipt": true}
+  ],
+  "receipts": [
+    {
+      "id": "tw-familymart-dollar",
+      "lines": ["全家便利商店", "FamilyMart 台北民生店", "統一編號 16606102", "2026-12-13 08:42:17", "------------------------------",
+        "大冰拿鐵            $55", "御飯糰鮪魚          $39", "------------------------------",
+        "合計                $94", "現金                $100", "找零                $6", "電子發票 TW-28471953"],
+      "total": 94, "currency": "TWD", "date": "2026-12-13", "category": ["餐飲"],
+      "why": "只有 $，但台灣店家與統編表示台幣；不能把現金 100 當金額"
+    },
+    {
+      "id": "tw-minguo-711",
+      "lines": ["7-ELEVEN 統一超商", "新竹光復門市", "民國115年12月08日 19:05", "------------------------------",
+        "抽取式衛生紙 x2     $178", "洗手乳補充包        $89", "------------------------------",
+        "總計                $267", "悠遊卡付款          $267", "本發票請妥善保存"],
+      "total": 267, "currency": "TWD", "date": "2026-12-08", "category": ["日常", "購物"],
+      "why": "民國 115 年要換成 2026"
+    },
+    {
+      "id": "tw-thsr-ntd",
+      "lines": ["台灣高鐵 Taiwan High Speed Rail", "乘車證明", "日期 2026/12/02", "台北 → 左營  標準車廂 全票",
+        "票價 NT$1,490", "信用卡付款", "謝謝您的搭乘"],
+      "total": 1490, "currency": "TWD", "date": "2026-12-02", "category": ["交通"],
+      "why": "千分位逗號"
+    },
+    {
+      "id": "jp-lawson-kanji-yen",
+      "lines": ["ローソン 渋谷道玄坂店", "2026年12月10日(木) 12:31", "------------------------------",
+        "おにぎり 鮭           160円", "お茶 525ml             151円", "からあげクン          238円", "------------------------------",
+        "合計                  549円", "(内消費税等 8%        40円)", "お預り               1,000円", "お釣り                451円"],
+      "total": 549, "currency": "JPY", "date": "2026-12-10", "category": ["餐飲"],
+      "why": "只有円字不是台幣；不能取預收的 1,000"
+    },
+    {
+      "id": "jp-uniqlo-yen-symbol",
+      "lines": ["UNIQLO 新宿本店", "2026/12/11 18:20", "------------------------------",
+        "ヒートテックT        ¥1,990", "ライトダウン         ¥7,990", "------------------------------",
+        "小計                 ¥9,980", "合計(税込)           ¥9,980", "クレジット           ¥9,980"],
+      "total": 9980, "currency": "JPY", "date": "2026-12-11", "category": ["購物"],
+      "why": "¥ 可能被誤認成人民幣；新宿店家應為日圓"
+    },
+    {
+      "id": "us-starbucks-dollar",
+      "lines": ["STARBUCKS", "1912 Pike Place, Seattle, WA 98101", "12/05/2026  7:48 AM", "------------------------------",
+        "Grande Latte          5.95", "Butter Croissant      3.75", "Subtotal              9.70", "Sales Tax 10.35%      1.00",
+        "------------------------------", "TOTAL               $10.70", "VISA                $10.70", "Thank you!"],
+      "total": 10.70, "currency": "USD", "date": "2026-12-05", "category": ["餐飲"],
+      "why": "$ 在美國店家是美元；12/05 是 12 月 5 日"
+    },
+    {
+      "id": "fr-cafe-euro-comma",
+      "lines": ["CAFÉ DE FLORE", "172 Bd Saint-Germain, 75006 Paris", "03/12/2026 16:10", "------------------------------",
+        "Café crème          6,50 €", "Croissant           4,00 €", "------------------------------",
+        "TOTAL TTC          10,50 €", "dont TVA 10%        0,95 €", "CB                 10,50 €"],
+      "total": 10.50, "currency": "EUR", "date": "2026-12-03", "category": ["餐飲"],
+      "why": "10,50 是 10.5；03/12 是 12 月 3 日"
+    }
+  ]
+}
