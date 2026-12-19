@@ -45,13 +45,13 @@ socket.addEventListener('message', ({ data }) => {
 })
 await until('DevTools connection', () => socket.readyState === WebSocket.OPEN)
 
-function cdp(method, params = {}) {
+function cdp(method, params = {}, timeout = 20_000) {
   return new Promise((resolve, reject) => {
     const request = ++id
     const timer = setTimeout(() => {
       pending.delete(request)
       reject(new Error('DevTools command timed out: ' + method))
-    }, 20_000)
+    }, timeout)
     pending.set(request, ({ error, result }) => {
       clearTimeout(timer)
       pending.delete(request)
@@ -290,36 +290,84 @@ async function shot(slug, title, route, sentinel = headings[route], anchor = 'h1
   await png(slug, title, route, sentinel)
 }
 
+// The page is blocked while window.confirm() is open, so a quick evaluate that answers
+// means no dialog is showing. Returns the click state, or 'blocked' when the page is busy.
+async function confirmClickState() {
+  try {
+    const result = await cdp('Runtime.evaluate', { expression: 'window.__galleryConfirmClick ?? "none"', returnByValue: true }, 1500)
+    return result.result.value
+  } catch {
+    return 'blocked'
+  }
+}
+
+function dialogShows(path, message) {
+  try {
+    adb('shell', 'uiautomator', 'dump', path)
+    const xml = adb('shell', 'cat', path).toString()
+    return [...xml.matchAll(/<node\b[^>]+>/g)].some(([node]) =>
+      node.includes('class="android.widget.TextView"')
+      && node.includes('package="com.richardhan.jizhang"')
+      && node.match(/ text="([^"]*)"/)?.[1].includes(message))
+  } catch {
+    return false
+  }
+}
+
 async function confirmShot(button, message, slug, title, route) {
   await screen(route, headings[route])
-  await selectButton(button)
-  // window.confirm() blocks the WebView until the dialog is dismissed, so the
-  // click is queued and Runtime.evaluate can return immediately.
-  await evaluate(button => {
-    const target = [...document.querySelectorAll('button')].find(node => node.textContent.trim() === button)
-    if (!target) throw new Error('Missing button ' + button)
-    setTimeout(() => target.click(), 0)
+  // window.confirm() blocks the WebView until the dialog is dismissed, so the click runs
+  // from a timer and Runtime.evaluate returns first. The enabled check happens in that same
+  // timer: a background refresh can disable the button between a separate check and the
+  // click, and a click on a disabled button silently opens nothing (the old 20 s timeout).
+  const press = () => evaluate(button => {
+    window.__galleryConfirmClick = 'scheduled'
+    setTimeout(() => {
+      const target = [...document.querySelectorAll('button')].find(node => node.textContent.trim() === button)
+      if (!target || target.disabled || !target.getClientRects().length) {
+        window.__galleryConfirmClick = target ? 'disabled' : 'missing'
+        return
+      }
+      window.__galleryConfirmClick = 'clicked'
+      target.click()
+    }, 0)
   }, button)
   // Capacitor presents window.confirm in an Android AlertDialog. Inspect the
   // native accessibility tree before reading the framebuffer.
   const path = '/sdcard/ji-zhang-dialog.xml'
+  let presses = 0
+  let lastState = ''
+  let dialogOpen = false
   try {
-    await until('native confirmation: ' + message, async () => {
-      await delay(250)
-      try {
-        adb('shell', 'uiautomator', 'dump', path)
-        const xml = adb('shell', 'cat', path).toString()
-        return [...xml.matchAll(/<node\b[^>]+>/g)].some(([node]) =>
-          node.includes('class="android.widget.TextView"')
-          && node.includes('package="com.richardhan.jizhang"')
-          && node.match(/ text="([^"]*)"/)?.[1].includes(message))
-      } catch {
-        return false
+    const deadline = performance.now() + 30_000
+    let nextPress = 0
+    while (performance.now() < deadline) {
+      // 'blocked' means confirm() is open (the page cannot answer): never press again then.
+      if (performance.now() >= nextPress && presses < 4 && lastState !== 'blocked') {
+        await selectButton(button)
+        await press()
+        presses++
+        nextPress = performance.now() + 4_000
       }
-    })
+      await delay(250)
+      if (dialogShows(path, message)) {
+        dialogOpen = true
+        break
+      }
+      lastState = await confirmClickState()
+      // Page answers and no dialog: the click did not open one (button was disabled or the
+      // click was lost). Press again right away instead of waiting.
+      if (lastState === 'disabled' || lastState === 'missing') nextPress = 0
+    }
+    if (!dialogOpen) {
+      let focus = ''
+      try { focus = adb('shell', 'dumpsys', 'window').toString().split('\n').filter(line => /mCurrentFocus|mFocusedApp/.test(line)).join(' | ') } catch {}
+      throw new Error('Timed out waiting for native confirmation: ' + message + ' (presses ' + presses + ', last click state ' + lastState + ', ' + focus.trim() + ')')
+    }
     await png(slug, title, route, '', { nativeDialog: true })
   } finally {
-    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    // Only dismiss a dialog we saw; BACK with no dialog would leave the settings page.
+    if (dialogOpen || (await confirmClickState()) === 'blocked') adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
   }
 }
 
