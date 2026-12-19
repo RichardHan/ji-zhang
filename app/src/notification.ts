@@ -209,6 +209,11 @@ const CATEGORY_HINTS: Array<[RegExp, string]> = [
   [/醫院|診所|藥局|牙醫/i, '醫療'],
 ]
 
+/** Category guess from a merchant name (also used for e-invoice sellers). */
+export function merchantCategory(merchant: string): string {
+  return category(merchant, '支出')
+}
+
 function category(merchant: string, type: DraftTransaction['type']): string {
   if (type === '收入') return '其他'
   for (const [pattern, name] of CATEGORY_HINTS) if (pattern.test(merchant)) return name

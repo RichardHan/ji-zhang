@@ -17,6 +17,12 @@ export interface Transaction {
   type: TxType
   createdAt: string
   rowNumber?: number
+  /** Where the record came from (ReviewSource kind); empty on rows written before 2026-12. */
+  source?: string
+  /** HH:MM (Taipei) of the charge when known, e.g. from a push notification. */
+  time?: string
+  /** Taiwan e-invoice number linked to this record. */
+  invoiceNumber?: string
 }
 
 export interface DraftTransaction {
@@ -35,7 +41,13 @@ export interface ReviewSource {
   mailDetail?: string
   invoiceNumber?: string
   eventId?: string
+  /** HH:MM (Taipei) of the charge when known. */
+  time?: string
+  /** Confirming fills this invoice into an already booked charge instead of adding a row. */
+  linkTo?: InvoiceLink
 }
+
+export interface InvoiceLink { transactionId: string; date: string; amount: number; note: string }
 
 export interface PendingBatch {
   id: string
@@ -46,6 +58,8 @@ export interface PendingBatch {
   drafts: DraftTransaction[]
   mailDetail?: string
   invoiceNumber?: string
+  time?: string
+  linkTo?: InvoiceLink
   submitted?: true
 }
 

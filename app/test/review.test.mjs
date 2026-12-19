@@ -36,7 +36,7 @@ function googleFixture(input, init) {
     return json({})
   }
   if (url.pathname.includes('/values/')) {
-    assert.equal(decodeURIComponent(url.pathname.split('/').at(-1)), '交易!A2:H')
+    assert.equal(decodeURIComponent(url.pathname.split('/').at(-1)), '交易!A2:K')
     if (failList) return json({ error: { message: 'List unavailable' } }, 503)
     return json({ values: rows })
   }
@@ -644,4 +644,16 @@ test('the AI fallback only runs when opted in and only for notifications without
   assert.equal(app.pendingBatches.value[0].drafts[0].amount, 95)
   assert.match(app.pendingBatches.value[0].notice, /AI 解析/)
   await app.saveSettings({ aiProvider: 'auto', openRouterKey: '', textModelMode: 'auto-free', model: '' })
+})
+
+test('confirmed rows keep the source, charge time and invoice number; older rows read without them', async () => {
+  ledger.get(book).rows.push(['2026-10-05', 120, '餐飲', '現金', '午餐', '支出', '', 'legacy-8-columns'])
+  await app.stageDrafts([{ ...draft, note: '範例超商' }], { kind: 'notification', eventId: 'fixture-notification-time', time: '18:02', invoiceNumber: 'AB12345678' })
+  const batch = app.pendingBatches.value.find((item) => item.time === '18:02')
+  await app.confirmPendingBatch(batch.id)
+  const row = ledger.get(book).rows.at(-1)
+  assert.deepEqual(row.slice(8), ['notification', '18:02', 'AB12345678'])
+  const tx = app.state.transactions.find((item) => item.invoiceNumber === 'AB12345678')
+  assert.deepEqual([tx.source, tx.time], ['notification', '18:02'])
+  assert.ok(app.state.transactions.some((item) => item.source === undefined && item.invoiceNumber === undefined))
 })

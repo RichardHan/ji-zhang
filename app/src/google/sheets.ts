@@ -72,7 +72,7 @@ export async function createSpreadsheet(): Promise<{ id: string; url: string }> 
     }),
   })
   await api(
-    `${SHEETS}/${created.spreadsheetId}/values/${encodeURIComponent(SHEET_NAME + '!A1:H1')}?valueInputOption=RAW`,
+    `${SHEETS}/${created.spreadsheetId}/values/${encodeURIComponent(SHEET_NAME + '!A1:K1')}?valueInputOption=RAW`,
     {
       method: 'PUT',
       body: JSON.stringify({ values: [HEADERS] }),
@@ -101,13 +101,13 @@ export async function ensureSheet(spreadsheetId: string): Promise<void> {
     })
   }
   const header = await api<{ values?: string[][] }>(
-    `${SHEETS}/${spreadsheetId}/values/${encodeURIComponent(SHEET_NAME + '!A1:H1')}`,
+    `${SHEETS}/${spreadsheetId}/values/${encodeURIComponent(SHEET_NAME + '!A1:K1')}`,
   )
   const current = header.values?.[0] ?? []
   const matches = HEADERS.every((h, i) => (current[i] || '').trim() === h)
   if (!matches) {
     await api(
-      `${SHEETS}/${spreadsheetId}/values/${encodeURIComponent(SHEET_NAME + '!A1:H1')}?valueInputOption=RAW`,
+      `${SHEETS}/${spreadsheetId}/values/${encodeURIComponent(SHEET_NAME + '!A1:K1')}?valueInputOption=RAW`,
       {
         method: 'PUT',
         body: JSON.stringify({ values: [HEADERS] }),
@@ -146,6 +146,15 @@ function parseDate(value: unknown): string {
   return s
 }
 
+function parseTime(value: unknown): string | undefined {
+  // USER_ENTERED edits turn 12:30 into a time serial (fraction of a day).
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const total = Math.round((value % 1) * 1440)
+    return String(Math.floor(total / 60) % 24).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0')
+  }
+  return String(value ?? '').trim() || undefined
+}
+
 function rowToTx(row: unknown[], index: number): Transaction | null {
   const id = String(row[7] ?? '').trim()
   const date = parseDate(row[0])
@@ -161,12 +170,15 @@ function rowToTx(row: unknown[], index: number): Transaction | null {
     type: parseType(row[5]),
     createdAt: String(row[6] ?? '').trim(),
     rowNumber: index + 2,
+    source: String(row[8] ?? '').trim() || undefined,
+    time: parseTime(row[9]),
+    invoiceNumber: String(row[10] ?? '').trim() || undefined,
   }
 }
 
 export async function listTransactions(spreadsheetId: string): Promise<Transaction[]> {
   const data = await api<{ values?: unknown[][] }>(
-    `${SHEETS}/${spreadsheetId}/values/${encodeURIComponent(SHEET_NAME + '!A2:H')}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`,
+    `${SHEETS}/${spreadsheetId}/values/${encodeURIComponent(SHEET_NAME + '!A2:K')}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`,
   )
   const rows = data.values ?? []
   const result: Transaction[] = []
@@ -181,8 +193,11 @@ export async function listTransactions(spreadsheetId: string): Promise<Transacti
   return result
 }
 
-function toRow(tx: DraftTransaction & { id: string; createdAt: string }): (string | number)[] {
-  return [tx.date, tx.amount, tx.category, tx.account, tx.note, tx.type, tx.createdAt, tx.id]
+type RowExtras = { id: string; createdAt: string; source?: string; time?: string; invoiceNumber?: string }
+
+function toRow(tx: DraftTransaction & RowExtras): (string | number)[] {
+  return [tx.date, tx.amount, tx.category, tx.account, tx.note, tx.type, tx.createdAt, tx.id,
+    tx.source ?? '', tx.time ?? '', tx.invoiceNumber ?? '']
 }
 
 export async function hasTransactionBatch(spreadsheetId: string, id: string): Promise<boolean> {
@@ -194,13 +209,14 @@ export async function hasTransactionBatch(spreadsheetId: string, id: string): Pr
 
 export async function commitTransactionBatch(
   spreadsheetId: string,
-  batch: Pick<PendingBatch, 'id' | 'drafts'>,
+  batch: Pick<PendingBatch, 'id' | 'drafts'> & Partial<Pick<PendingBatch, 'source' | 'time' | 'invoiceNumber'>>,
 ): Promise<'written' | 'already-written'> {
   const sheetId = await sheetIdOf(spreadsheetId)
   const marker = `jz_batch_${batch.id}`
   const createdAt = nowISO()
   const rows = batch.drafts.map((draft, index) => ({
-    values: toRow({ ...draft, createdAt, id: `${batch.id}-${index + 1}` }).map((value) => ({
+    values: toRow({ ...draft, createdAt, id: `${batch.id}-${index + 1}`,
+      source: batch.source, time: batch.time, invoiceNumber: batch.invoiceNumber }).map((value) => ({
       userEnteredValue: typeof value === 'number' ? { numberValue: value } : { stringValue: value },
     })),
   }))
@@ -239,7 +255,7 @@ export async function updateTransaction(
   if (!tx.rowNumber) {
     throw new Error('找不到這筆記錄在試算表中的列，請重新整理後再試。')
   }
-  const range = `${SHEET_NAME}!A${tx.rowNumber}:H${tx.rowNumber}`
+  const range = `${SHEET_NAME}!A${tx.rowNumber}:K${tx.rowNumber}`
   await api(
     `${SHEETS}/${spreadsheetId}/values/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED`,
     {

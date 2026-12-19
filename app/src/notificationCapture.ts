@@ -125,6 +125,7 @@ export async function drainNotificationQueue(
         await app.stageDrafts([draft], {
           kind: 'notification',
           eventId: item.id,
+          time: notificationTime(item.postedAt).slice(11),
           notice,
           modelUsed,
           mailDetail: '通知來源：' + appLabel(item.packageName) + ' · ' + notificationTime(item.postedAt),

@@ -157,7 +157,9 @@ function createAppStore() {
       if (queued.value.some(batch => batch.book === book && batch.id === id)) return id
       await persistQueue([
         ...queued.value,
-        { id, book, source: source.kind, notice: source.notice, mailDetail: source.mailDetail, invoiceNumber: source.invoiceNumber, modelUsed: source.modelUsed, drafts: drafts.map((draft) => ({ ...draft })) },
+        { id, book, source: source.kind, notice: source.notice, mailDetail: source.mailDetail, invoiceNumber: source.invoiceNumber, modelUsed: source.modelUsed,
+          ...(source.time ? { time: source.time } : {}), ...(source.linkTo ? { linkTo: { ...source.linkTo } } : {}),
+          drafts: drafts.map((draft) => ({ ...draft })) },
       ])
       return id
     })
@@ -183,6 +185,25 @@ function createAppStore() {
       if (draft) drafts[index] = { ...draft }
       else drafts.splice(index, 1)
       await replaceBatch(batch, drafts.length ? { ...batch, drafts } : undefined)
+    })
+  }
+
+  /**
+   * An e-invoice arrived for a charge still in 待確認: the invoice's merchant and number
+   * replace the notification's, the payment method and time stay. The user still confirms.
+   */
+  async function attachInvoiceToPending(
+    id: string,
+    invoice: { number: string; seller: string; detail?: string },
+  ): Promise<void> {
+    await changeQueue(reviewBook.value, async () => {
+      const batch = pendingBatch(id)
+      if (batch.submitted || batch.drafts.length !== 1) throw new Error('這筆通知已無法合併發票。')
+      if (batch.invoiceNumber) throw new Error('這筆通知已經有發票。')
+      const drafts = [{ ...batch.drafts[0], note: invoice.seller.trim() || batch.drafts[0].note }]
+      const notice = ['已和電子發票 ' + invoice.number + ' 合併，商家改用發票上的名稱。', batch.notice].filter(Boolean).join('\n')
+      const mailDetail = [batch.mailDetail, invoice.detail].filter(Boolean).join('\n')
+      await replaceBatch(batch, { ...batch, drafts, invoiceNumber: invoice.number, notice, mailDetail })
     })
   }
 
@@ -363,6 +384,7 @@ function createAppStore() {
       if (batch.drafts.some((draft) => missingDraftFields(draft, batch.source).length)) {
         throw new Error('請先補齊待確認欄位。')
       }
+      if (batch.linkTo) return linkInvoiceBatch(batch)
       // Persist the intent before the write; retries after a restart use the same batch and payload.
       if (!batch.submitted) await replaceBatch(batch, { ...batch, submitted: true })
       const result = await commitTransactionBatch(state.spreadsheetId, batch)
@@ -379,6 +401,30 @@ function createAppStore() {
       }
       return { result, count: batch.drafts.length, warnings }
     })
+  }
+
+  // Fill the invoice into the booked charge; no new row, so the ledger keeps one record.
+  async function linkInvoiceBatch(batch: PendingBatch) {
+    const link = batch.linkTo!
+    const draft = batch.drafts[0]
+    await refreshTransactions()
+    const tx = state.transactions.find((item) => item.id === link.transactionId)
+    if (!tx) throw new Error('找不到要合併的那筆交易，可能已刪除。請略過或改成新增。')
+    if (tx.invoiceNumber && tx.invoiceNumber !== batch.invoiceNumber) throw new Error('那筆交易已經有另一張發票。')
+    if (tx.amount !== link.amount || tx.date !== link.date) throw new Error('那筆交易的日期或金額已經改過，請重新匯入發票再比對。')
+    await updateTransaction(state.spreadsheetId, { ...tx, note: draft.note.trim() || tx.note, invoiceNumber: batch.invoiceNumber })
+    const warnings: string[] = []
+    try {
+      await replaceBatch(pendingBatch(batch.id))
+    } catch {
+      warnings.push('已補上發票，但未能清除這台裝置的待確認項目；再次確認不會重複寫入。')
+    }
+    try {
+      await refreshTransactions()
+    } catch {
+      warnings.push('已補上發票，但無法更新明細；請稍後重新整理。')
+    }
+    return { result: 'linked' as const, count: 1, warnings }
   }
 
   async function saveTransaction(tx: Transaction): Promise<void> {
@@ -528,6 +574,7 @@ function createAppStore() {
     reviewTransactions,
     checkInvoiceImport,
     stageDrafts,
+    attachInvoiceToPending,
     editPendingDraft,
     discardPendingBatch,
     confirmPendingBatch,
