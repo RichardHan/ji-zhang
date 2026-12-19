@@ -1,0 +1,500 @@
+{
+  "revision": "b07a899530fefcad47fb5f7c64df1ce281a8dbb9",
+  "device": {
+    "ro.product.model": "Android SDK built for x86_64",
+    "ro.build.version.sdk": "36",
+    "ro.build.fingerprint": "Android/sdk_phone64_x86_64/emu64x:16/BE2A.250530.026.D1/13818094:userdebug/test-keys"
+  },
+  "captures": [
+    {
+      "file": "01-login.png",
+      "title": "登入與初始設定",
+      "route": "/setup",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "4943352f57a38ecacd3465417180b5a7924af0b8cc2bf5a620aa5051a4aab71d",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "02-choose-sheet.png",
+      "title": "已登入，選擇試算表",
+      "route": "/setup",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "aea19ad6396aa882f98c38dca7e77ff948830f2455eb553a28d6002b1e1dc66e",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "03-home-without-key.png",
+      "title": "記一筆，尚未設定 AI",
+      "route": "/",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "7af231807255c73d1199be4c8151f02da1c03103c551e212be3e0ce6f453adbe",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "04-settings.png",
+      "title": "帳號、試算表及 AI 設定",
+      "route": "/settings",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "9627c0d2dc468534a92f22522040bd64a4b73988116239289e352a4ff5fc38ac",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "05-disconnect-dialog.png",
+      "title": "解除連結確認",
+      "route": "/settings",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "786e8a56f6857ecb4083da152b977923e8ff456d9f556c66a38d2defb74ec68d",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "06-create-sheet-dialog.png",
+      "title": "建立試算表確認",
+      "route": "/settings",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "e663383f88a99d6077345c82e2425dfb2f26aca04fadc17d1034ec1fe9c555b8",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "07-settings-saved.png",
+      "title": "AI 設定已儲存",
+      "route": "/settings",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "cef7f2927948c106688b2510abe17a7bf7e7a329a14355d37db25ee4ad65b380",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "07a-settings-source-order.png",
+      "title": "自動模式來源順序",
+      "route": "/settings",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "e3d9c86011f44b2da4d97ba62496b3e52b130889791116b154530e80ebcd725e",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "07b-settings-voice-compare.png",
+      "title": "模型比較，語音逐字稿",
+      "route": "/settings",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "73aa4dac0c617c71d3606ef0f0258f49788cd5cab7b8dc93d9bdb53d5ba75d02",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "08-review-empty.png",
+      "title": "待確認清單，無記錄",
+      "route": "/review",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "fc244815ba78b94dc27ccaed8430d2a80a8f05bdd7b715d169eb585b159116ab",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "09-manual-expense.png",
+      "title": "手動記帳，支出",
+      "route": "/add",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "b6923bc0e85a7b93fb46209894c27f18e2ae1a04d642ead8657aa26e7d64fbed",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "10-manual-income.png",
+      "title": "手動記帳，收入",
+      "route": "/add",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "61a1c3c9b8afaef7b4202c3769b1deca72a616d1e4eeac19659fc8be5b1aa3f6",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "11-review-manual.png",
+      "title": "待確認清單，手動交易",
+      "route": "/review",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "d80531c4e33e2cf46a1020f9efe28f4f0b46ec33029227b6f06780b11982c1ef",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "12-review-edit.png",
+      "title": "修改待確認交易",
+      "route": "/review",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "46093cf22e9247975d2011424b4eb447470bded854999190cd110b55db34939d",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "13-home-with-key.png",
+      "title": "記一筆，AI 已設定",
+      "route": "/",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "ba2e13d84b96c1cfc1e1734fa101996c9e6c8a11e8425bf54e00e1239eec2e8c",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "14-home-dictation.png",
+      "title": "語音輸入完成",
+      "route": "/",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "7861997d29403ac2254db0a115414f3155bfb4d4336654852101a0a2ba07ee6c",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "15-review-ai.png",
+      "title": "待確認清單，語音解析",
+      "route": "/review",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "d5c9bb2297ce342de4b6daa3cd5d35e7c3ebc27030319d1174b61f86b4b3b948",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "16-list.png",
+      "title": "明細，有交易",
+      "route": "/list",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "f3ff6e1e3414de8c928ff0f41d1f3271d142617ef01bd8fd02aaa826a3a5cb45",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "17-list-edit.png",
+      "title": "修改已入帳交易",
+      "route": "/list",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "18ca7b40186fb395c7da1dd06ec91ddd8987b9616c04773f6487e0224de904bb",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "18-delete-dialog.png",
+      "title": "刪除交易確認",
+      "route": "/list",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "2a31bed496765dbdefcfa92268af2a115eaea7975ee479be9eff791769b521f8",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "19-list-filter-empty.png",
+      "title": "明細，搜尋無結果",
+      "route": "/list",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "aa6463ffac39d686f175b1aceba89ec4edddc2b6cc9592e2f076f325eff3b462",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "20-summary.png",
+      "title": "月報，有收支和分類",
+      "route": "/summary",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "4c9b16268b57d32276f3eecf220552076ce34aadae88aeac2522f1d40d8efc06",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "21-summary-ai.png",
+      "title": "月報，AI 觀察",
+      "route": "/summary",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "a1d54def40c285af6c8894de8ff85badfeceee242386255c044feb72862fc149",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "22-summary-empty.png",
+      "title": "月報，沒有支出",
+      "route": "/summary",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "6f67f0062d3fe25e2948d0da22951039f5493cce8d853330b0ced1887634c4ec",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "23-invoice-input.png",
+      "title": "電子發票與收據匯入",
+      "route": "/invoice",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "9814436e98c9b0dcf2dec666aedf2122745763d6757cf4d3dba83f81f053605f",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "24-invoice-candidate.png",
+      "title": "收據交易候選",
+      "route": "/invoice",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "71664577fe621a31a41abdad65f9f32a9b2ebc0f6ad07c97107f5f11d2631591",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "25-mail-input.png",
+      "title": "郵件匯入",
+      "route": "/mail",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "2e2b8fbc2f5ed78d76a4bf954c27ecb77c137fd338e63c83837dabbe1d222f01",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "26-mail-bill.png",
+      "title": "郵件，帳單摘要",
+      "route": "/mail",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "a06e566631e21c6fc5f3646b99505b21bae813a27c869b53c73141cb78456cf7",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "27-mail-card.png",
+      "title": "郵件，信用卡通知",
+      "route": "/mail",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "2de571a9df35cc28d988d1f2e366dd759559cf5e24c34b4000d4ce3a1878ee48",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "28-video-input.png",
+      "title": "影片記帳入口",
+      "route": "/video",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "b3dbfc8c3206f9f922e8e39af1c1a663a37353a5f2e32575549ba1567b1ff8cc",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "29-video-candidate.png",
+      "title": "影片交易候選",
+      "route": "/video",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "f059319a3425cb82ef3be4ed6ce78e4d267727e583f25aa33afd7e0262ae71d9",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "30-location-input.png",
+      "title": "停留記帳建議入口",
+      "route": "/location",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "fd1f52fadaa80bf4898225adcd0f120fcec98562685ac462fa0b9ea768d90fb6",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "31-location-stop.png",
+      "title": "已辨識停留",
+      "route": "/location",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "37c521cc743e06c0baea4ee3cfccd3771fead66709aba6696d0c4f7092ba0785",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "32-location-suggestions.png",
+      "title": "停留後的商家與停車建議",
+      "route": "/location",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "d6affe2ee5d4d61c45ea03a5d48010a72689f607cb2331d2474b4726df75bd8a",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "33-review-photo.png",
+      "title": "收據照片和交易核對",
+      "route": "/review",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "eb364acc1efbf2e74294879ec6c156f6c85058e106b76aba78dbe1f66d53090a",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "34-review-retry.png",
+      "title": "待確認清單，寫入結果不明",
+      "route": "/review",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "861d7fe63654ab736aadd53e0f0f763caa22ffb1a7fde63577a6d1de71b14eb7",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "35-stop-retry-dialog.png",
+      "title": "停止重試確認",
+      "route": "/review",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "a0e2407a2ecf2c9a8f231315c769fad4078b9c8c07cf9798aedbc21cc8851643",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "36-mail-invoice.png",
+      "title": "郵件，發票候選與付款提醒",
+      "route": "/mail",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "35eab8a5ec36afe61e28356d731ef6b6d886dd791e41d6f15f14502ea30a4756",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "37-mail-declined.png",
+      "title": "郵件，未成立交易",
+      "route": "/mail",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "7ab78e4feccb2e647b5e97166eb9c80cefa9c887ce7d7fa55973903d1a259e38",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "38-quick-voice.png",
+      "title": "桌面捷徑，錄音記帳",
+      "route": "/",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "cbff51355c2f78c4b9be4b832eefa40052098073d2e15ad8688e13974383ba62",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "39-quick-photo.png",
+      "title": "桌面捷徑，拍照記帳後核對",
+      "route": "/review",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "d1e5fb3be2be3291545e261c4b3ab83ad167ebc5f66a79c407d7f1eb61f7c62d",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "40-quick-manual.png",
+      "title": "桌面捷徑，手動輸入",
+      "route": "/add",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "f8d8a7509f982dd822c575f1e0e5b3cb1c8279f927eb89e3a640f1399537ccc4",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "41-share-text.png",
+      "title": "分享選單，文字",
+      "route": "/share",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "b1315b78d72295a8c067b338bed300ffd39920ccd89d2a1dce960a5da946c0bb",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "42-share-text-review.png",
+      "title": "分享的文字，AI 解析後核對",
+      "route": "/review",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "28bb0c1d77f3bc188a53455ca29f4f5e4aafd7ec2fa8d213b857e81111f41d0a",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "43-share-image.png",
+      "title": "分享選單，截圖或照片",
+      "route": "/share",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "58120d3a2927b9eac3447d950c0b53ba712ce1bfc149c456c7be289914f022a8",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "44-share-image-review.png",
+      "title": "分享的圖片，OCR 後核對",
+      "route": "/review",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "823fae71be6a8d6fc5dc8ddd0f39f86bcc51f5ff4e6a9f7d6ba0aef446bdfa12",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "45-share-receipt.png",
+      "title": "分享收據文字，直接進入發票匯入",
+      "route": "/invoice",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "6f8a94f3badc640b66686a7238c8fbc2037970c564c9d413631e6a49a1c7f5ed",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "46-notification-settings.png",
+      "title": "推播通知記帳設定",
+      "route": "/notifications",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "f8dde257e55cd14a6a0f942c8470686fad47fc478170f2974a1291ee8859fe2c",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    },
+    {
+      "file": "47-review-notification.png",
+      "title": "推播通知產生的待確認記錄",
+      "route": "/review",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "cba1f5f359e595e72978775f968c8035d44e23ac8377c50508191ce85b115a59",
+      "apkKind": "pr-validation",
+      "apkHash": "7f653ab07974ce64480cef3f7c96684a63a696a6fac87a1dbe266f195584434b"
+    }
+  ]
+}
