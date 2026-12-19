@@ -20,14 +20,29 @@ export async function readMailFile(file: File): Promise<SelectedMail> {
   if (/\.txt$/i.test(file.name)) return { text: await file.text(), subject: '', attachments: [] }
   const mail = await PostalMime.parse(await file.arrayBuffer(), { forceRfc822Attachments: true, attachmentEncoding: 'base64' })
   return { text: mail.text?.trim() || htmlText(mail.html ?? ''), subject: mail.subject ?? '', id: mail.messageId,
-    attachments: mail.attachments.filter(a => a.mimeType === 'application/pdf' || a.mimeType === 'text/plain' || a.mimeType.startsWith('image/')) }
+    attachments: mail.attachments.filter(a => a.mimeType === 'application/pdf' || textAttachment(a) || a.mimeType.startsWith('image/')) }
+}
+
+// The e-invoice platform's 消費發票彙整 attachment may come as .txt or .csv, labelled loosely.
+function textAttachment(part: Attachment): boolean {
+  return part.mimeType === 'text/plain' || part.mimeType === 'text/csv'
+    || (part.mimeType === 'application/octet-stream' && /\.(?:txt|csv)$/i.test(part.filename ?? ''))
+}
+
+function decodeText(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    // Older Taiwan government exports are Big5.
+    return new TextDecoder('big5').decode(bytes)
+  }
 }
 
 export async function readMailAttachment(part: Attachment): Promise<InvoiceInput> {
   if (typeof part.content !== 'string') throw new Error('附件格式無法讀取。')
-  if (part.mimeType === 'text/plain') {
+  if (textAttachment(part)) {
     const bytes = Uint8Array.from(atob(part.content), c => c.charCodeAt(0))
-    return { text: new TextDecoder().decode(bytes) }
+    return { text: decodeText(bytes) }
   }
   return receiptPlugin.readMailAttachment({ data: part.content, mimeType: part.mimeType })
 }

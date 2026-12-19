@@ -122,9 +122,11 @@ function skip(id: string, index: number) {
 function confirmBatch(id: string) {
   return run(async () => {
     const { result, count, warnings: saveWarnings } = await confirmPendingBatch(id)
-    notice.value = result === 'already-written'
-      ? '這批已入帳，沒有再次寫入。如需更正，請到明細。'
-      : `已入帳 ${count} 筆。`
+    notice.value = result === 'linked'
+      ? '已把發票補到原本那筆交易，沒有新增記錄。'
+      : result === 'already-written'
+        ? '這批已入帳，沒有再次寫入。如需更正，請到明細。'
+        : `已入帳 ${count} 筆。`
     warnings.value = saveWarnings
   })
 }
@@ -149,7 +151,10 @@ function stopRetry(id: string) {
       <h2 style="margin: 0; font-size: 1rem">{{ sourceLabels[batch.source] }}</h2>
       <small v-if="batch.invoiceNumber">發票號碼 {{ batch.invoiceNumber }}</small>
       <small v-if="batch.mailDetail">{{ batch.mailDetail }}</small>
-      <p v-if="batch.source === 'mail-invoice' && !batch.submitted" class="banner warn">請核對付款紀錄，已付款再確認入帳。</p>
+      <p v-if="batch.linkTo" class="banner ok" role="status">
+        這張發票對到已入帳的「{{ batch.linkTo.note || '未填商家' }}」{{ batch.linkTo.date }}。確認後只把發票號碼和商家補進那筆，不新增記錄。
+      </p>
+      <p v-else-if="batch.source === 'mail-invoice' && !batch.submitted" class="banner warn">請核對付款紀錄，已付款再確認入帳。</p>
       <details v-if="receiptPreviews.has(batch.id)" open>
         <summary>核對收據照片</summary>
         <img :src="receiptPreviews.get(batch.id)" alt="本次收據照片" style="width: 100%; max-height: 42vh; object-fit: contain" />
@@ -165,7 +170,7 @@ function stopRetry(id: string) {
             <div>{{ draft.note || draft.category }} · {{ draft.category }}</div>
             <div class="meta">{{ draft.date || '日期未確認' }} · {{ draft.account || '未指定帳戶' }}</div>
             <div v-if="missing.length" class="meta">待補：{{ missing.join('、') }}</div>
-            <div v-if="!batch.submitted && duplicate" class="meta">
+            <div v-if="!batch.submitted && duplicate && !batch.linkTo" class="meta">
               {{ duplicateLabels[duplicate] }}
             </div>
           </div>
@@ -189,7 +194,7 @@ function stopRetry(id: string) {
         </div>
       </div>
       <button type="button" class="btn accent block" :disabled="busy || needsInput || !!editing" @click="confirmBatch(batch.id)">
-        {{ batch.submitted ? '重試確認' : batch.source === 'mail-invoice' ? '已付款，確認入帳' : hasDuplicates ? '保留並確認入帳' : '確認入帳' }}
+        {{ batch.submitted ? '重試確認' : batch.linkTo ? '補上發票資料' : batch.source === 'mail-invoice' ? '已付款，確認入帳' : hasDuplicates ? '保留並確認入帳' : '確認入帳' }}
       </button>
       <button v-if="batch.submitted" type="button" class="btn ghost block" :disabled="busy" @click="stopRetry(batch.id)">
         停止重試
