@@ -11,6 +11,10 @@ export const HEADERS = [
   '類型',
   '建立時間',
   'id',
+  '來源',
+  '時間',
+  '發票號碼',
+  '通知App',
 ] as const
 
 /** Hardcoded last-resort IDs if the OpenRouter catalog cannot be fetched. */

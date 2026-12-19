@@ -37,10 +37,10 @@
     if (url.origin === 'https://sheets.googleapis.com' && req.method === 'GET') {
       const sheet = '/v4/spreadsheets/' + book
       if (path === sheet) return Response.json({ sheets: [{ properties: { title: '交易', sheetId: 1 } }] })
-      if (path === sheet + '/values/交易!A1:H1') {
-        return Response.json({ values: [['日期', '金額', '類別', '帳戶/付款方式', '備註', '類型', '建立時間', 'id']] })
+      if (path === sheet + '/values/交易!A1:L1') {
+        return Response.json({ values: [['日期', '金額', '類別', '帳戶/付款方式', '備註', '類型', '建立時間', 'id', '來源', '時間', '發票號碼', '通知App']] })
       }
-      if (path === sheet + '/values/交易!A2:H') return Response.json({ values: rows })
+      if (path === sheet + '/values/交易!A2:L') return Response.json({ values: rows })
     }
     if (url.origin === 'https://sheets.googleapis.com' && path === '/v4/spreadsheets/' + book + ':batchUpdate'
       && req.method === 'POST') {

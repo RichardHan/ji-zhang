@@ -71,6 +71,10 @@ export interface NotificationDraft {
   draft: DraftTransaction
   /** Shown on the review card when something needs a human look. */
   notice?: string
+  /** Foreign amount text (e.g. "JPY 1,200") when no TWD amount was found. */
+  foreign?: string
+  /** Normalized title + text; the same app re-posting the same words is a repeat. */
+  fingerprint: string
 }
 
 const OTP = /驗證碼|認證碼|動態密碼|一次性密碼|交易密碼|安全碼|\bOTP\b|verification code|passcode|one[- ]time (?:password|code)/i
@@ -81,7 +85,7 @@ const ACTION = /消費|刷卡|付款|支付|扣款|交易|退款|退刷|退貨|�
 // Balances, limits and rewards are amounts too, but never the transaction amount.
 const NOT_AMOUNT = /(?:帳戶)?(?:可用)?餘額|可用額度|剩餘額度|信用額度|累積(?:消費)?|回饋|點數|紅利|街口幣|全點|OPENPOINT|e ?point|balance|available credit/gi
 const TWD = '(?:NT\\$|NTD|TWD|新[臺台]幣|[臺台]幣|NT)'
-const FOREIGN = /(USD|US\$|JPY|日[幣圓元]|EUR|歐元|HKD|港幣|KRW|韓[元圜]|CNY|人民幣|GBP|英鎊|SGD|THB|美元|美金)\s*([\d,]+(?:\.\d+)?)/i
+const FOREIGN = /(USD|US\$|JPY|日[幣圓元]|EUR|歐元|HKD|港幣|KRW|韓[元圜]|CNY|人民幣|GBP|英鎊|SGD|THB|美元|美金)\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)/i
 const NUMBER = '((?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d{1,2})?)'
 
 function clean(text: string): string {
@@ -250,7 +254,12 @@ export function parseNotification(item: CapturedNotification, app?: Notification
   if (foreign) notices.push('外幣消費 ' + foreign + '，請換算成新臺幣後再確認。')
   else if (!amount) notices.push('沒有讀到金額，請對照通知補上。')
   if (!merchant) notices.push('沒有讀到商家，請補上備註。')
-  return { draft, notice: notices.length ? notices.join(' ') + '\n通知內容：' + [title, text].filter(Boolean).join('｜') : undefined }
+  return {
+    draft,
+    notice: notices.length ? notices.join(' ') + '\n通知內容：' + [title, text].filter(Boolean).join('｜') : undefined,
+    ...(foreign ? { foreign } : {}),
+    fingerprint: (title + '\n' + text).replace(/\s+/g, ' ').trim(),
+  }
 }
 
 /** Same calendar day, amount and direction: the same charge seen through another channel. */
