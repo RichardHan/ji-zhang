@@ -5,11 +5,11 @@ import { parseText } from './ai'
 import type { AppStore } from './composables/useApp'
 import {
   PRESET_NOTIFICATION_APPS,
-  notificationTime,
   parseNotification,
   type CapturedNotification,
   type NotificationApp,
 } from './notification'
+import { notificationChargeKey } from './notificationDedupe'
 import { storage } from './storage'
 
 export interface NotificationCaptureStatus {
@@ -106,6 +106,7 @@ export async function drainNotificationQueue(
         continue
       }
       let { draft, notice } = parsed
+      let foreign = parsed.foreign
       let modelUsed: string | undefined
       if (!draft.amount && aiFallback) {
         try {
@@ -115,21 +116,23 @@ export async function drainNotificationQueue(
             draft = { ...draft, ...first, date: first.date || draft.date, note: first.note || draft.note }
             notice = 'AI 解析的推播，請核對金額與商家。'
             modelUsed = result.modelUsed
+            foreign = undefined
           }
         } catch {
           // Keep the regex draft; the review card asks for the missing amount.
         }
       }
       try {
-        const before = app.pendingBatches.value.length
-        await app.stageDrafts([draft], {
-          kind: 'notification',
-          eventId: item.id,
-          notice,
-          modelUsed,
-          mailDetail: '通知來源：' + appLabel(item.packageName) + ' · ' + notificationTime(item.postedAt),
-        })
-        if (app.pendingBatches.value.length > before) added++
+        const outcome = await app.stageNotification(draft, {
+          id: item.id,
+          packageName: item.packageName,
+          app: appLabel(item.packageName),
+          postedAt: item.postedAt,
+          charge: notificationChargeKey(draft, foreign),
+          merchant: draft.note,
+          fingerprint: parsed.fingerprint,
+        }, { notice, modelUsed })
+        if (outcome === 'added') added++
         done.push(item.id)
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)

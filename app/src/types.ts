@@ -17,6 +17,14 @@ export interface Transaction {
   type: TxType
   createdAt: string
   rowNumber?: number
+  /** Where the record came from (ReviewSource kind); empty on rows written before 2026-12. */
+  source?: string
+  /** HH:MM (Taipei) of the charge when known, e.g. from a push notification. */
+  time?: string
+  /** Taiwan e-invoice number linked to this record. */
+  invoiceNumber?: string
+  /** Apps whose push notifications announced this charge, joined with "、". */
+  notifiedBy?: string
 }
 
 export interface DraftTransaction {
@@ -35,6 +43,23 @@ export interface ReviewSource {
   mailDetail?: string
   invoiceNumber?: string
   eventId?: string
+  /** HH:MM (Taipei) of the charge when known. */
+  time?: string
+}
+
+/** One push notification folded into a pending record (several apps can announce one charge). */
+export interface NotificationSeen {
+  /** Native capture id (hash of package, text and posting minute). */
+  id: string
+  packageName: string
+  /** Display name of the app, e.g. 街口支付. */
+  app: string
+  /** Epoch milliseconds when Android posted it. */
+  postedAt: number
+  /** Amount, currency and direction; '' when no amount was read (never merged). */
+  charge: string
+  merchant: string
+  fingerprint: string
 }
 
 export interface PendingBatch {
@@ -46,6 +71,9 @@ export interface PendingBatch {
   drafts: DraftTransaction[]
   mailDetail?: string
   invoiceNumber?: string
+  time?: string
+  /** Push notifications behind this record, earliest first (source 'notification' only). */
+  notifications?: NotificationSeen[]
   submitted?: true
 }
 

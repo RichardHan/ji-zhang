@@ -36,7 +36,7 @@ function googleFixture(input, init) {
     return json({})
   }
   if (url.pathname.includes('/values/')) {
-    assert.equal(decodeURIComponent(url.pathname.split('/').at(-1)), '交易!A2:H')
+    assert.equal(decodeURIComponent(url.pathname.split('/').at(-1)), '交易!A2:L')
     if (failList) return json({ error: { message: 'List unavailable' } }, 503)
     return json({ values: rows })
   }
@@ -644,4 +644,55 @@ test('the AI fallback only runs when opted in and only for notifications without
   assert.equal(app.pendingBatches.value[0].drafts[0].amount, 95)
   assert.match(app.pendingBatches.value[0].notice, /AI 解析/)
   await app.saveSettings({ aiProvider: 'auto', openRouterKey: '', textModelMode: 'auto-free', model: '' })
+})
+
+// One purchase, several apps: the wallet and the card issuer both push the same charge.
+const cathayPush = (id, hhmm, shop = 'LINE Pay-範例茶舖', amount = 120) => ({
+  id, packageName: 'com.cathaybk.mymobibank.android', title: '信用卡消費通知',
+  text: '您的信用卡末四碼0000於12/06 ' + hhmm + '在' + shop + '刷卡消費新臺幣' + amount + '元，若非本人消費請洽客服。',
+  postedAt: Date.parse('2026-12-06T' + hhmm + ':00+08:00'),
+})
+
+test('pushes from two apps for one charge become one pending record and one sheet row with time and apps', async () => {
+  const { drainNotificationQueue } = await server.ssrLoadModule('/src/notificationCapture.ts')
+  const card = cathayPush('e'.repeat(64), '12:31')
+  const queue = fakeQueue([linePay, card])
+  assert.equal(await drainNotificationQueue(app, queue, async () => false), 1)
+  assert.deepEqual(queue.acked.sort(), [linePay.id, card.id].sort())
+  assert.equal(app.pendingBatches.value.length, 1)
+  const [batch] = app.pendingBatches.value
+  assert.deepEqual(batch.drafts, [{ date: '2026-12-06', amount: 120, category: '餐飲', account: '信用卡', note: '範例茶舖', type: '支出' }])
+  assert.equal(batch.time, '12:30')
+  assert.deepEqual(batch.notifications.map((item) => item.app), ['LINE Pay', '國泰世華 CUBE'])
+  assert.match(batch.mailDetail, /LINE Pay · 2026-12-06 12:30、國泰世華 CUBE · 2026-12-06 12:31/)
+  assert.match(batch.notice, /已把 2 則推播合併成這一筆/)
+
+  // The merged card push is delivered again (ack lost): still one record.
+  assert.equal(await drainNotificationQueue(app, fakeQueue([card]), async () => false), 0)
+  assert.equal(app.pendingBatches.value.length, 1)
+  assert.equal(app.pendingBatches.value[0].notifications.length, 2)
+
+  await app.confirmPendingBatch(batch.id)
+  const [row] = ledger.get(book).rows
+  assert.deepEqual(row.slice(8), ['notification', '12:30', '', 'LINE Pay、國泰世華 CUBE'])
+  const [booked] = app.state.transactions
+  assert.deepEqual([booked.source, booked.time, booked.notifiedBy], ['notification', '12:30', 'LINE Pay、國泰世華 CUBE'])
+
+  // A third app pushes the same charge after it was booked: a separate record that says so.
+  const late = { id: 'f'.repeat(64), packageName: 'com.esunbank', title: '玉山銀行', text: '您的卡片末4碼0000，於2026/12/06 12:33消費NT$120。', postedAt: Date.parse('2026-12-06T12:33:00+08:00') }
+  assert.equal(await drainNotificationQueue(app, fakeQueue([late]), async () => false), 1)
+  assert.match(app.pendingBatches.value[0].notice, /明細已有 12:30 同金額的推播記錄（範例茶舖）/)
+  assert.equal(ledger.get(book).rows.length, 1)
+})
+
+test('ambiguous same-amount pushes are kept as separate pending records with a notice', async () => {
+  const { drainNotificationQueue } = await server.ssrLoadModule('/src/notificationCapture.ts')
+  const other = { ...linePay, id: '1'.repeat(64), text: '付款完成\n商店名稱：山海書局\n付款金額：NT$120', postedAt: linePay.postedAt + 3 * 60000 }
+  const conflicting = cathayPush('2'.repeat(64), '12:32', '範例書店')
+  assert.equal(await drainNotificationQueue(app, fakeQueue([linePay, other, conflicting]), async () => false), 3)
+  const [first, second, third] = app.pendingBatches.value
+  assert.equal(first.notice, undefined)
+  assert.match(second.notice, /LINE Pay 在 12:30 也通知過同金額但內容不同/)
+  assert.match(third.notice, /已有 2 筆同金額/)
+  assert.equal(ledger.get(book).rows.length, 0)
 })

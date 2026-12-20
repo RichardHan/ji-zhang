@@ -18,6 +18,12 @@ import {
   updateTransaction,
 } from '../google/sheets'
 import { missingDraftFields } from '../review'
+import {
+  notificationSourcesDetail,
+  planNotification,
+  taipeiClock,
+  type NotificationPlan,
+} from '../notificationDedupe'
 import { storage } from '../storage'
 import { normalizeAutoSourceOrder, type AutoAiSource } from '../ai/source-order'
 import type {
@@ -27,6 +33,7 @@ import type {
   ReviewSource,
   LocalModelId,
   ModelSelectionMode,
+  NotificationSeen,
   Transaction,
   UserProfile,
 } from '../types'
@@ -160,6 +167,57 @@ function createAppStore() {
         { id, book, source: source.kind, notice: source.notice, mailDetail: source.mailDetail, invoiceNumber: source.invoiceNumber, modelUsed: source.modelUsed, drafts: drafts.map((draft) => ({ ...draft })) },
       ])
       return id
+    })
+  }
+
+  /**
+   * Stage one push notification. When another app already announced the same charge (same
+   * amount within 10 minutes, see notificationDedupe.ts) it is folded into that pending
+   * record instead of adding a second one; ambiguous cases become their own record with a
+   * notice. Returns what happened; throws 重複匯入 when this notification was already handled.
+   */
+  async function stageNotification(
+    draft: DraftTransaction,
+    seen: NotificationSeen,
+    extra: { notice?: string; modelUsed?: string } = {},
+    book = reviewBook.value,
+  ): Promise<'added' | 'merged' | 'repeat'> {
+    return changeQueue(book, async (book) => {
+      const id = await sourceBatchId('notification', seen.id)
+      const duplicate = await invoiceDuplicate(id, book, '這則通知')
+      if (duplicate) throw new Error(duplicate)
+      const mine = queued.value.filter(batch => batch.book === book)
+      if (mine.some(batch => batch.id === id)) return 'repeat'
+      const plan: NotificationPlan = planNotification({ draft, seen }, mine, reviewTransactions.value)
+      if (plan.action === 'merge') {
+        const target = mine.find(batch => batch.id === plan.batchId)!
+        if (plan.repeat && plan.notifications === target.notifications) return 'repeat'
+        let notice = target.notice ?? ''
+        if (!plan.repeat) {
+          const rest = notice.replace(/^已把 \d+ 則推播合併成這一筆[^\n]*?。\s*/, '')
+          notice = ['已把 ' + plan.notifications.length + ' 則推播合併成這一筆（同金額、10 分鐘內、不同 App）。',
+            plan.draft.note ? rest.replace('沒有讀到商家，請補上備註。', '').trim() : rest].filter(Boolean).join(' ')
+        }
+        await replaceBatch(target, {
+          ...target,
+          drafts: [{ ...plan.draft }],
+          notifications: plan.notifications,
+          time: taipeiClock(plan.notifications[0].postedAt),
+          mailDetail: notificationSourcesDetail(plan.notifications),
+          notice: notice || undefined,
+        })
+        return plan.repeat ? 'repeat' : 'merged'
+      }
+      const notice = [plan.notice, extra.notice].filter(Boolean).join('\n')
+      await persistQueue([
+        ...queued.value,
+        {
+          id, book, source: 'notification', drafts: [{ ...draft }],
+          notice: notice || undefined, modelUsed: extra.modelUsed,
+          mailDetail: notificationSourcesDetail([seen]), time: taipeiClock(seen.postedAt), notifications: [seen],
+        },
+      ])
+      return 'added'
     })
   }
 
@@ -528,6 +586,7 @@ function createAppStore() {
     reviewTransactions,
     checkInvoiceImport,
     stageDrafts,
+    stageNotification,
     editPendingDraft,
     discardPendingBatch,
     confirmPendingBatch,
