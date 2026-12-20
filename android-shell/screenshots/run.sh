@@ -22,6 +22,10 @@ adb shell settings put system user_rotation 0
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
+# A busy CI emulator can ANR the launcher in the background; its system dialog then sits on top
+# of the app and hides window.confirm() dialogs from the capture. Don't show background ANRs.
+adb shell settings put secure anr_show_background 0
+adb shell settings put global hide_error_dialogs 1 || true
 
 app=com.richardhan.jizhang
 (cd dist && sha256sum --check SHA256SUMS.txt)

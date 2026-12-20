@@ -314,6 +314,27 @@ function dialogShows(path, message) {
   }
 }
 
+// Seen on CI: "Application Not Responding: com.android.launcher3" took focus over the app's
+// confirm dialog. Press that system dialog's Wait button; never touch the app's own dialogs.
+function dismissForeignAnr(path) {
+  try {
+    const focus = adb('shell', 'dumpsys', 'window').toString().match(/mCurrentFocus=Window\{[^}]*\}/)?.[0] ?? ''
+    if (!focus.includes('Application Not Responding') || focus.includes('com.richardhan.jizhang')) return false
+    adb('shell', 'uiautomator', 'dump', path)
+    const xml = adb('shell', 'cat', path).toString()
+    const wait = [...xml.matchAll(/<node\b[^>]+>/g)].map(([node]) => node)
+      .find(node => /resource-id="android:id\/aerr_wait"/.test(node))
+    const bounds = wait?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)
+    if (!bounds) return false
+    const [x1, y1, x2, y2] = bounds.slice(1).map(Number)
+    adb('shell', 'input', 'tap', String(Math.round((x1 + x2) / 2)), String(Math.round((y1 + y2) / 2)))
+    console.log('Dismissed a background system ANR dialog: ' + focus)
+    return true
+  } catch {
+    return false
+  }
+}
+
 async function confirmShot(button, message, slug, title, route) {
   await screen(route, headings[route])
   // window.confirm() blocks the WebView until the dialog is dismissed, so the click runs
@@ -350,6 +371,7 @@ async function confirmShot(button, message, slug, title, route) {
         nextPress = performance.now() + 4_000
       }
       await delay(250)
+      dismissForeignAnr(path)
       if (dialogShows(path, message)) {
         dialogOpen = true
         break
