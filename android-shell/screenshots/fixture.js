@@ -102,6 +102,10 @@
         // Payment-notification capture (#11): the real listener service and its on-device queue.
         // The harness posts a fabricated notification from the shell package.
         if (plugin === 'NotificationCapture') return native(plugin, method, options)
+        // Original receipt photos: app-private files on the emulator only (fixture photos carry no original).
+        if (plugin === 'ReceiptPhoto' && ['listReceipts', 'pruneReceipts', 'keepReceipt', 'discardReceipt', 'deleteReceipt'].includes(method)) {
+          return native(plugin, method, options)
+        }
         // The emulator is x86_64: report on-device AI as unavailable so every run is deterministic
         // and the native LiteRT-LM / AICore code is never started.
         if (plugin === 'LocalAi' && method === 'getStatus') {

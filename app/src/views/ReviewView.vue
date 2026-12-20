@@ -6,19 +6,7 @@ import { formatTWD } from '../dates'
 import { missingDraftFields, similarTransactionKey, validReviewAmount } from '../review'
 import { sameChargeKey } from '../notification'
 import type { DraftTransaction, ReviewSource } from '../types'
-
-const sourceLabels = {
-  manual: '手動輸入',
-  'ai-text': 'AI 文字解析',
-  voice: '語音輸入',
-  location: '停留建議',
-  video: '影片記帳',
-  photo: '收據照片',
-  invoice: '電子發票／收據',
-  'mail-invoice': '郵件發票',
-  'mail-card': '信用卡通知',
-  notification: '推播通知',
-} satisfies Record<ReviewSource['kind'], string>
+import { sourceLabels } from '../sources'
 
 const duplicateLabels: Record<string, string> = {
   booked: '疑似重複：明細有相同日期、金額和備註',
