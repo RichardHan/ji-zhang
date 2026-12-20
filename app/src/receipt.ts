@@ -32,10 +32,20 @@ export function receiptDraft(text: string): DraftTransaction {
       && !/[\d:：$]|收據|發票|交易|明細|合計|總計|金額|日期|地址|電話|receipt|invoice|total|paid|date/i.test(header)) merchant = header
   }
   const amounts = paid.size ? paid : totals
-  const foreignCurrency = /(?:\b(?:USD|JPY|CNY|RMB|EUR|HKD|KRW|GBP|AUD|CAD|THB|SGD)\b|US\$|HK\$|[€¥£￥₩]|美元|日圓|日元|人民幣|港幣|歐元)/i.test(text.normalize('NFKC'))
   return {
     date: dates.size === 1 ? [...dates][0] : '',
-    amount: !foreignCurrency && amounts.size === 1 ? [...amounts][0] : 0,
+    amount: !foreignCurrency(text) && amounts.size === 1 ? [...amounts][0] : 0,
     note: merchant, account: '', category: '其他', type: '支出',
   }
+}
+
+/**
+ * True when the receipt may not be in TWD, so the amount stays blank for the user to fill in.
+ * Japanese receipts often print only 円; a bare $ on a receipt with no Chinese text is most
+ * likely US or another dollar (Taiwan receipts that print $ also carry Chinese text).
+ */
+export function foreignCurrency(text: string): boolean {
+  const normalized = text.normalize('NFKC')
+  if (/(?:\b(?:USD|JPY|CNY|RMB|EUR|HKD|KRW|GBP|AUD|CAD|THB|SGD)\b|US\$|HK\$|[€¥£￥₩円]|美元|日圓|日元|日幣|人民幣|港幣|歐元)/i.test(normalized)) return true
+  return /(?<!NT)\$/i.test(normalized) && !/\p{Script=Han}/u.test(normalized)
 }
