@@ -3,6 +3,7 @@ import { currentMonth, monthKey } from '../dates'
 import {
   googleConfigError,
   isGoogleSignedIn,
+  restoreGoogleSession,
   signInWithGoogle,
   signOutGoogle,
 } from '../google/auth'
@@ -318,7 +319,9 @@ function createAppStore() {
     if (!pending.error) queued.value = pending.batches
     state.ready = true
 
-    const signedIn = await isGoogleSignedIn()
+    // With a cached account, renew the session silently (see restoreGoogleSession); asking
+    // isLoggedIn() first would log out an expired session and block silent sign-in.
+    const signedIn = email ? await restoreGoogleSession() : await isGoogleSignedIn()
     state.signedIn = signedIn
     if (signedIn && state.spreadsheetId) {
       try {
