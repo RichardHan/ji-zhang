@@ -1,61 +1,61 @@
 {
  "models": {
   "google/gemma-4-26b-a4b-it:free": {
-   "cursor": 95,
-   "last_tested": "2026-12-21T19:24:31Z"
+   "cursor": 98,
+   "last_tested": "2026-12-22T01:42:29Z"
   },
   "google/gemma-4-31b-it:free": {
-   "cursor": 95,
-   "last_tested": "2026-12-21T19:24:35Z"
+   "cursor": 97,
+   "last_tested": "2026-12-22T01:42:32Z"
   },
   "liquid/lfm-3-1.7b:free": {
-   "cursor": 95,
-   "last_tested": "2026-12-21T19:24:56Z"
+   "cursor": 97,
+   "last_tested": "2026-12-22T01:42:57Z"
   },
   "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
-   "cursor": 95,
-   "last_tested": "2026-12-21T19:25:16Z"
+   "cursor": 97,
+   "last_tested": "2026-12-22T01:43:13Z"
   },
   "nvidia/nemotron-3-ultra-550b-a55b:free": {
-   "cursor": 96,
-   "last_tested": "2026-12-21T19:25:31Z"
+   "cursor": 98,
+   "last_tested": "2026-12-22T01:44:13Z"
   },
   "nvidia/nemotron-3.5-lightning:free": {
-   "cursor": 93,
-   "last_tested": "2026-12-21T19:25:49Z"
+   "cursor": 95,
+   "last_tested": "2026-12-22T01:44:24Z"
   },
   "nvidia/nemotron-3.5-super-vl:free": {
-   "cursor": 93,
-   "last_tested": "2026-12-21T19:26:01Z"
+   "cursor": 95,
+   "last_tested": "2026-12-22T01:41:37Z"
   },
   "prime-intellect/intellect-4:free": {
-   "cursor": 42,
-   "last_tested": "2026-12-21T19:24:45Z"
+   "cursor": 44,
+   "last_tested": "2026-12-22T01:42:43Z"
   },
   "recursive/flint-v1.1:free": {
-   "cursor": 93,
-   "last_tested": "2026-12-21T19:26:59Z"
+   "cursor": 95,
+   "last_tested": "2026-12-22T01:42:22Z"
   },
   "scaledown/toolcall-fast:free": {
-   "cursor": 84,
-   "last_tested": "2026-12-21T19:24:52Z"
+   "cursor": 86,
+   "last_tested": "2026-12-22T01:42:50Z"
   },
   "scaledown/toolcall:free": {
-   "cursor": 94,
-   "last_tested": "2026-12-21T19:24:28Z"
+   "cursor": 97,
+   "last_tested": "2026-12-22T01:42:25Z"
   },
   "z-ai/glm-5.3:free": {
-   "cursor": 90,
-   "last_tested": "2026-12-21T19:24:39Z"
+   "cursor": 92,
+   "last_tested": "2026-12-22T01:42:36Z"
   },
   "~recursive/flint-latest:free": {
-   "cursor": 95,
-   "last_tested": "2026-12-21T19:25:30Z"
+   "cursor": 97,
+   "last_tested": "2026-12-22T01:44:10Z"
   },
   "~z-ai/glm-latest:free": {
-   "cursor": 90,
-   "last_tested": "2026-12-21T19:24:42Z"
+   "cursor": 92,
+   "last_tested": "2026-12-22T01:42:39Z"
   }
  },
- "updated_at": "2026-12-21T19:16:42Z"
+ "updated_at": "2026-12-22T01:39:35Z"
 }
