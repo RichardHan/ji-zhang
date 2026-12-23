@@ -1,61 +1,61 @@
 {
  "models": {
   "google/gemma-4-26b-a4b-it:free": {
-   "cursor": 112,
-   "last_tested": "2026-12-23T02:42:38Z"
+   "cursor": 115,
+   "last_tested": "2026-12-23T10:38:19Z"
   },
   "google/gemma-4-31b-it:free": {
-   "cursor": 110,
-   "last_tested": "2026-12-23T02:42:42Z"
+   "cursor": 113,
+   "last_tested": "2026-12-23T10:38:22Z"
   },
   "liquid/lfm-3-1.7b:free": {
-   "cursor": 110,
-   "last_tested": "2026-12-23T02:40:30Z"
+   "cursor": 114,
+   "last_tested": "2026-12-23T10:38:48Z"
   },
   "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
-   "cursor": 110,
-   "last_tested": "2026-12-23T02:40:31Z"
+   "cursor": 114,
+   "last_tested": "2026-12-23T10:38:49Z"
   },
   "nvidia/nemotron-3-ultra-550b-a55b:free": {
-   "cursor": 111,
-   "last_tested": "2026-12-23T02:41:37Z"
+   "cursor": 115,
+   "last_tested": "2026-12-23T10:37:05Z"
   },
   "nvidia/nemotron-3.5-lightning:free": {
-   "cursor": 108,
-   "last_tested": "2026-12-23T02:41:52Z"
+   "cursor": 111,
+   "last_tested": "2026-12-23T10:37:18Z"
   },
   "nvidia/nemotron-3.5-super-vl:free": {
-   "cursor": 109,
-   "last_tested": "2026-12-23T02:42:11Z"
+   "cursor": 112,
+   "last_tested": "2026-12-23T10:37:18Z"
   },
   "particle-ai/particle-1:free": {
-   "cursor": 10,
-   "last_tested": "2026-12-23T02:40:34Z"
+   "cursor": 14,
+   "last_tested": "2026-12-23T10:36:41Z"
   },
   "prime-intellect/intellect-4:free": {
-   "cursor": 58,
-   "last_tested": "2026-12-23T02:40:18Z"
+   "cursor": 62,
+   "last_tested": "2026-12-23T10:38:33Z"
   },
   "recursive/flint-v1.1:free": {
-   "cursor": 109,
-   "last_tested": "2026-12-23T02:42:31Z"
+   "cursor": 112,
+   "last_tested": "2026-12-23T10:38:12Z"
   },
   "scaledown/toolcall:free": {
-   "cursor": 111,
-   "last_tested": "2026-12-23T02:42:35Z"
+   "cursor": 114,
+   "last_tested": "2026-12-23T10:38:15Z"
   },
   "z-ai/glm-5.3:free": {
-   "cursor": 106,
-   "last_tested": "2026-12-23T02:42:46Z"
+   "cursor": 109,
+   "last_tested": "2026-12-23T10:38:26Z"
   },
   "~recursive/flint-latest:free": {
-   "cursor": 110,
-   "last_tested": "2026-12-23T02:41:28Z"
+   "cursor": 114,
+   "last_tested": "2026-12-23T10:37:00Z"
   },
   "~z-ai/glm-latest:free": {
-   "cursor": 106,
-   "last_tested": "2026-12-23T02:40:14Z"
+   "cursor": 110,
+   "last_tested": "2026-12-23T10:38:30Z"
   }
  },
- "updated_at": "2026-12-23T02:38:07Z"
+ "updated_at": "2026-12-23T10:30:17Z"
 }
