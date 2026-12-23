@@ -111,6 +111,91 @@ test('OTP, declined, cancelled, promotions and redacted notifications are droppe
   assert.equal(parse('com.jkos.app', '', '   '), null)
 })
 
+test('new wallet presets: 一卡通 iPASS MONEY, 全盈+PAY, Pi 拍錢包', () => {
+  const ipass = parse('com.ipass.ipassmoney', '一卡通 iPASS MONEY', '付款成功\n店家：範例豆花\n付款金額：NT$45')
+  assert.deepEqual(ipass.draft, { date: '2026-12-06', amount: 45, category: '其他', account: '行動支付', note: '範例豆花', type: '支出' })
+  const plus = parse('tw.com.pluspay.oneapp', '全盈+PAY', '您於範例藥局消費 NT$320，感謝使用全盈+PAY')
+  assert.equal(plus.draft.amount, 320)
+  assert.equal(plus.draft.note, '範例藥局')
+  assert.equal(plus.draft.account, '行動支付')
+  const pi = parse('tw.com.pchome.android.pi', 'Pi 拍錢包', '付款成功 商店名稱：範例書店 交易金額：$199')
+  assert.equal(pi.draft.amount, 199)
+  assert.equal(pi.draft.note, '範例書店')
+})
+
+test('Google Wallet abroad: currency symbols are foreign, never TWD', () => {
+  const cases = [
+    ['¥1,200，使用 Visa •••• 0000 付款', 'JPY 1,200'],
+    ['JP¥1,200，使用 Visa •••• 0000 付款', 'JPY 1,200'],
+    ['HK$88.00，使用 Visa •••• 0000 付款', 'HKD 88.00'],
+    ['€12.50，使用 Visa •••• 0000 付款', 'EUR 12.50'],
+    ['£5.20，使用 Visa •••• 0000 付款', 'GBP 5.20'],
+    ['₩15,000，使用 Visa •••• 0000 付款', 'KRW 15,000'],
+    ['S$9.90，使用 Visa •••• 0000 付款', 'SGD 9.90'],
+    ['฿250，使用 Visa •••• 0000 付款', 'THB 250'],
+  ]
+  for (const [text, foreign] of cases) {
+    const result = parse('com.google.android.apps.walletnfcrel', '範例拉麵', text)
+    assert.ok(result, text)
+    assert.equal(result.draft.amount, 0, text)
+    assert.equal(result.foreign, foreign, text)
+    assert.equal(result.draft.note, '範例拉麵', text)
+    assert.match(result.notice, new RegExp('外幣消費 ' + foreign.replace('.', '\\.')), text)
+  }
+})
+
+test('foreign amounts written after the number or as a $ variant', () => {
+  assert.equal(parse('com.cathaybk.mymobibank.android', '刷卡通知', '您的信用卡於12/04在範例藥妝刷卡消費1,200円').foreign, 'JPY 1,200')
+  assert.equal(parse('com.cathaybk.mymobibank.android', '刷卡通知', '您的信用卡於12/04在範例商店刷卡消費 35.5 USD').foreign, 'USD 35.5')
+  assert.equal(parse('com.esunbank', '玉山銀行', '您的卡片於2026/12/06海外消費港幣 88，商店：範例茶餐廳').foreign, 'HKD 88')
+  assert.equal(parse('com.samsung.android.spay', 'Samsung Wallet', 'You paid US$12.99 at Example Books').foreign, 'USD 12.99')
+  // "消費 HK$88" must not be read as NT$88.
+  const hk = parse('com.esunbank', '玉山銀行', '您的卡片消費 HK$88，商店：範例茶餐廳')
+  assert.equal(hk.draft.amount, 0)
+  assert.equal(hk.foreign, 'HKD 88')
+  // Both shown: the TWD figure the bank already converted wins.
+  const both = parse('com.esunbank', '玉山銀行', '您的卡片於2026/12/06海外消費 JPY 1,200（約新臺幣 260 元），商店：範例拉麵')
+  assert.equal(both.draft.amount, 260)
+  assert.equal(both.foreign, undefined)
+})
+
+test('labelled amount with no currency, and the paid amount over the order total', () => {
+  const bare = parse('com.jkos.app', '街口支付', '付款成功\n商店名稱：範例麵店\n付款金額：120')
+  assert.equal(bare.draft.amount, 120)
+  assert.equal(bare.draft.note, '範例麵店')
+  assert.equal(parse('com.jkos.app', '街口支付', '付款成功 付款金額 1,280').draft.amount, 1280)
+  // A labelled number followed by points or a currency is not a TWD amount.
+  assert.equal(parse('com.jkos.app', '街口支付', '付款成功 交易金額：1,200 JPY').foreign, 'JPY 1,200')
+  const paid = parse('jp.naver.line.android', 'LINE Pay', '付款完成\n商店名稱：範例商店\n訂單金額：NT$200\n折扣：NT$20\n實付金額：NT$180')
+  assert.equal(paid.draft.amount, 180)
+  const points = parse('jp.naver.line.android', 'LINE Pay', 'LINE POINTS 折抵 NT$20，付款金額 NT$100，商店：範例商店')
+  assert.equal(points.draft.amount, 100)
+})
+
+test('more merchant labels and wallet names trimmed from the shop', () => {
+  assert.equal(parse('com.easycard.wallet', '悠遊付', '付款成功\n特約機構：範例書店\n交易金額：NT$250').draft.note, '範例書店')
+  assert.equal(parse('com.easycard.wallet', '悠遊付', '您已完成付款 NT$35 交易對象：範例飲料店').draft.note, '範例飲料店')
+  const icash = parse('tw.com.icash.a.icashpay', 'icash Pay', '您於 7-ELEVEN 範例門市 使用 icash Pay 付款 50 元')
+  assert.equal(icash.draft.note, '7-ELEVEN 範例門市')
+  assert.equal(icash.draft.category, '餐飲')
+})
+
+test('money sent to you is income with the payer as the note; money you send stays an expense', () => {
+  const toYou = parse('com.jkos.app', '街口支付', '王小明 轉帳 NT$500 給您')
+  assert.equal(toYou.draft.type, '收入')
+  assert.equal(toYou.draft.note, '王小明')
+  assert.equal(toYou.draft.amount, 500)
+  const received = parse('jp.naver.line.android', 'LINE Pay', '您已收到陳小華的轉帳 NT$300')
+  assert.equal(received.draft.type, '收入')
+  assert.equal(received.draft.note, '陳小華')
+  const sent = parse('com.jkos.app', '街口支付', '您已轉帳 NT$500 給 王小明')
+  assert.equal(sent.draft.type, '支出')
+  assert.equal(sent.draft.note, '王小明')
+  // A shop confirming it received your payment is still your purchase.
+  const shop = parse('com.pxpayplus.app', '全支付', '範例超市已收到您的付款 NT$89')
+  assert.equal(shop.draft.type, '支出')
+})
+
 test('a December purchase notified in January keeps last year', () => {
   const january = Date.parse('2027-01-01T00:20:00+08:00')
   assert.equal(n.notificationDate('於12/31 23:58消費', january), '2026-12-31')
