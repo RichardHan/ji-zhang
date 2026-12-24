@@ -1,7 +1,7 @@
 {
  "schema_version": 1,
- "generated_at": "2026-12-24T19:19:11Z",
- "generated_at_taipei": "2026-12-25 03:19",
+ "generated_at": "2026-12-24T23:52:31Z",
+ "generated_at_taipei": "2026-12-25 07:52",
  "window_hours": 72,
  "min_samples": 3,
  "status": "ok",
@@ -26,8 +26,8 @@
  "free_model_count": 14,
  "run": {
   "daily_limit": 1000,
-  "daily_remaining_before": 969,
-  "runs_left_today": 6,
+  "daily_remaining_before": 948,
+  "runs_left_today": 1,
   "reserve_for_app": 300,
   "requests_made": 60,
   "budget": 60,
@@ -48,16 +48,16 @@
     "amount_accuracy": 0.9,
     "currency_accuracy": 0.9,
     "foreign_currency_accuracy": 0.6667,
-    "ttft_ms_p50": 8233.5,
-    "total_ms_p50": 8251.0,
-    "tokens_per_sec_p50": 76.1,
+    "ttft_ms_p50": 7575.0,
+    "total_ms_p50": 7596.5,
+    "tokens_per_sec_p50": 78.5,
     "errors": {},
-    "score": 0.9237,
+    "score": 0.9264,
     "eligible": true,
     "rank": 1
    },
    "image": {
-    "samples": 18,
+    "samples": 19,
     "availability": 0.0,
     "accuracy": null,
     "json_valid_rate": null,
@@ -68,13 +68,13 @@
     "total_ms_p50": null,
     "tokens_per_sec_p50": null,
     "errors": {
-     "server_error": 18
+     "server_error": 19
     },
     "score": 0.0,
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-24T19:16:33Z",
+   "last_tested_at": "2026-12-24T23:50:40Z",
    "last_ok": true,
    "last_error": null
   },
@@ -91,18 +91,18 @@
     "amount_accuracy": 1.0,
     "currency_accuracy": 1.0,
     "foreign_currency_accuracy": 1.0,
-    "ttft_ms_p50": 8824.0,
-    "total_ms_p50": 9603.5,
-    "tokens_per_sec_p50": 66.7,
+    "ttft_ms_p50": 8380.5,
+    "total_ms_p50": 9258.5,
+    "tokens_per_sec_p50": 70.8,
     "errors": {
      "empty": 4
     },
-    "score": 0.9066,
+    "score": 0.908,
     "eligible": true,
     "rank": 2
    },
    "image": {
-    "samples": 20,
+    "samples": 21,
     "availability": 0.0,
     "accuracy": null,
     "json_valid_rate": null,
@@ -113,13 +113,13 @@
     "total_ms_p50": null,
     "tokens_per_sec_p50": null,
     "errors": {
-     "server_error": 20
+     "server_error": 21
     },
     "score": 0.0,
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-24T19:18:03Z",
+   "last_tested_at": "2026-12-24T23:52:09Z",
    "last_ok": true,
    "last_error": null
   },
@@ -129,8 +129,8 @@
    "vision": false,
    "context_length": 1000000,
    "text": {
-    "samples": 38,
-    "availability": 0.5526,
+    "samples": 39,
+    "availability": 0.5385,
     "accuracy": 1.0,
     "json_valid_rate": 1.0,
     "amount_accuracy": 1.0,
@@ -140,9 +140,9 @@
     "total_ms_p50": 4650,
     "tokens_per_sec_p50": 74.9,
     "errors": {
-     "unavailable": 17
+     "unavailable": 18
     },
-    "score": 0.8591,
+    "score": 0.8549,
     "eligible": true,
     "rank": 3
    },
@@ -162,7 +162,7 @@
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-24T19:16:38Z",
+   "last_tested_at": "2026-12-24T23:50:40Z",
    "last_ok": false,
    "last_error": "unavailable"
   },
@@ -172,42 +172,42 @@
    "vision": true,
    "context_length": 1048576,
    "text": {
-    "samples": 16,
-    "availability": 0.1875,
-    "accuracy": 1.0,
-    "json_valid_rate": 1.0,
-    "amount_accuracy": 1.0,
-    "currency_accuracy": 1.0,
-    "foreign_currency_accuracy": null,
-    "ttft_ms_p50": 1763,
-    "total_ms_p50": 2025,
-    "tokens_per_sec_p50": 83.7,
-    "errors": {
-     "rate_limited": 13
-    },
-    "score": 0.7563,
-    "eligible": false,
-    "rank": null
-   },
-   "image": {
-    "samples": 15,
-    "availability": 0.3333,
+    "samples": 18,
+    "availability": 0.2778,
     "accuracy": 1.0,
     "json_valid_rate": 1.0,
     "amount_accuracy": 1.0,
     "currency_accuracy": 1.0,
     "foreign_currency_accuracy": 1.0,
-    "ttft_ms_p50": 3354,
-    "total_ms_p50": 4185,
-    "tokens_per_sec_p50": 67.3,
+    "ttft_ms_p50": 2566,
+    "total_ms_p50": 2873,
+    "tokens_per_sec_p50": 62.8,
     "errors": {
-     "rate_limited": 10
+     "rate_limited": 13
     },
-    "score": 0.7952,
+    "score": 0.7833,
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-24T19:16:38Z",
+   "image": {
+    "samples": 17,
+    "availability": 0.3529,
+    "accuracy": 1.0,
+    "json_valid_rate": 1.0,
+    "amount_accuracy": 1.0,
+    "currency_accuracy": 1.0,
+    "foreign_currency_accuracy": 1.0,
+    "ttft_ms_p50": 3508.0,
+    "total_ms_p50": 4412.0,
+    "tokens_per_sec_p50": 63.3,
+    "errors": {
+     "rate_limited": 11
+    },
+    "score": 0.8001,
+    "eligible": false,
+    "rank": null
+   },
+   "last_tested_at": "2026-12-24T23:51:04Z",
    "last_ok": true,
    "last_error": null
   },
@@ -217,8 +217,8 @@
    "vision": false,
    "context_length": 262144,
    "text": {
-    "samples": 38,
-    "availability": 0.1842,
+    "samples": 39,
+    "availability": 0.1795,
     "accuracy": 1.0,
     "json_valid_rate": 1.0,
     "amount_accuracy": 1.0,
@@ -228,10 +228,10 @@
     "total_ms_p50": 5369,
     "tokens_per_sec_p50": 221.9,
     "errors": {
-     "empty": 23,
-     "rate_limited": 8
+     "empty": 26,
+     "rate_limited": 6
     },
-    "score": 0.7457,
+    "score": 0.7442,
     "eligible": false,
     "rank": null
    },
@@ -251,93 +251,7 @@
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-24T19:16:25Z",
-   "last_ok": false,
-   "last_error": "empty"
-  },
-  {
-   "id": "prime-intellect/intellect-4:free",
-   "name": "Prime Intellect: INTELLECT-4 (free)",
-   "vision": false,
-   "context_length": 1048576,
-   "text": {
-    "samples": 38,
-    "availability": 0.0526,
-    "accuracy": 1.0,
-    "json_valid_rate": 1.0,
-    "amount_accuracy": 1.0,
-    "currency_accuracy": 1.0,
-    "foreign_currency_accuracy": 1.0,
-    "ttft_ms_p50": 3435.0,
-    "total_ms_p50": 3539.0,
-    "tokens_per_sec_p50": 238.8,
-    "errors": {
-     "rate_limited": 36
-    },
-    "score": 0.7136,
-    "eligible": false,
-    "rank": null
-   },
-   "image": {
-    "samples": 0,
-    "availability": null,
-    "accuracy": null,
-    "json_valid_rate": null,
-    "amount_accuracy": null,
-    "currency_accuracy": null,
-    "foreign_currency_accuracy": null,
-    "ttft_ms_p50": null,
-    "total_ms_p50": null,
-    "tokens_per_sec_p50": null,
-    "errors": {},
-    "score": 0.0,
-    "eligible": false,
-    "rank": null
-   },
-   "last_tested_at": "2026-12-24T19:16:16Z",
-   "last_ok": false,
-   "last_error": "rate_limited"
-  },
-  {
-   "id": "~recursive/flint-latest:free",
-   "name": "Recursive: Flint Latest (free)",
-   "vision": false,
-   "context_length": 262144,
-   "text": {
-    "samples": 38,
-    "availability": 0.5526,
-    "accuracy": 0.932,
-    "json_valid_rate": 0.9524,
-    "amount_accuracy": 0.9524,
-    "currency_accuracy": 0.8095,
-    "foreign_currency_accuracy": 0.4,
-    "ttft_ms_p50": 26173,
-    "total_ms_p50": 31461,
-    "tokens_per_sec_p50": 20.8,
-    "errors": {
-     "empty": 17
-    },
-    "score": 0.713,
-    "eligible": false,
-    "rank": null
-   },
-   "image": {
-    "samples": 0,
-    "availability": null,
-    "accuracy": null,
-    "json_valid_rate": null,
-    "amount_accuracy": null,
-    "currency_accuracy": null,
-    "foreign_currency_accuracy": null,
-    "ttft_ms_p50": null,
-    "total_ms_p50": null,
-    "tokens_per_sec_p50": null,
-    "errors": {},
-    "score": 0.0,
-    "eligible": false,
-    "rank": null
-   },
-   "last_tested_at": "2026-12-24T19:17:34Z",
+   "last_tested_at": "2026-12-24T23:50:33Z",
    "last_ok": false,
    "last_error": "empty"
   },
@@ -347,20 +261,20 @@
    "vision": false,
    "context_length": 1048576,
    "text": {
-    "samples": 38,
-    "availability": 0.0789,
+    "samples": 39,
+    "availability": 0.1026,
     "accuracy": 1.0,
     "json_valid_rate": 1.0,
     "amount_accuracy": 1.0,
     "currency_accuracy": 1.0,
     "foreign_currency_accuracy": null,
-    "ttft_ms_p50": 5849,
-    "total_ms_p50": 6171,
-    "tokens_per_sec_p50": 104.6,
+    "ttft_ms_p50": 4123.0,
+    "total_ms_p50": 4527.5,
+    "tokens_per_sec_p50": 103.7,
     "errors": {
      "rate_limited": 35
     },
-    "score": 0.7108,
+    "score": 0.7246,
     "eligible": false,
     "rank": null
    },
@@ -380,9 +294,95 @@
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-24T19:16:13Z",
+   "last_tested_at": "2026-12-24T23:50:22Z",
    "last_ok": false,
    "last_error": "rate_limited"
+  },
+  {
+   "id": "prime-intellect/intellect-4:free",
+   "name": "Prime Intellect: INTELLECT-4 (free)",
+   "vision": false,
+   "context_length": 1048576,
+   "text": {
+    "samples": 39,
+    "availability": 0.0513,
+    "accuracy": 1.0,
+    "json_valid_rate": 1.0,
+    "amount_accuracy": 1.0,
+    "currency_accuracy": 1.0,
+    "foreign_currency_accuracy": 1.0,
+    "ttft_ms_p50": 3435.0,
+    "total_ms_p50": 3539.0,
+    "tokens_per_sec_p50": 238.8,
+    "errors": {
+     "rate_limited": 37
+    },
+    "score": 0.7132,
+    "eligible": false,
+    "rank": null
+   },
+   "image": {
+    "samples": 0,
+    "availability": null,
+    "accuracy": null,
+    "json_valid_rate": null,
+    "amount_accuracy": null,
+    "currency_accuracy": null,
+    "foreign_currency_accuracy": null,
+    "ttft_ms_p50": null,
+    "total_ms_p50": null,
+    "tokens_per_sec_p50": null,
+    "errors": {},
+    "score": 0.0,
+    "eligible": false,
+    "rank": null
+   },
+   "last_tested_at": "2026-12-24T23:50:25Z",
+   "last_ok": false,
+   "last_error": "rate_limited"
+  },
+  {
+   "id": "~recursive/flint-latest:free",
+   "name": "Recursive: Flint Latest (free)",
+   "vision": false,
+   "context_length": 262144,
+   "text": {
+    "samples": 39,
+    "availability": 0.5385,
+    "accuracy": 0.9252,
+    "json_valid_rate": 0.9524,
+    "amount_accuracy": 0.9524,
+    "currency_accuracy": 0.7619,
+    "foreign_currency_accuracy": 0.2,
+    "ttft_ms_p50": 26173,
+    "total_ms_p50": 31461,
+    "tokens_per_sec_p50": 21.4,
+    "errors": {
+     "empty": 18
+    },
+    "score": 0.705,
+    "eligible": false,
+    "rank": null
+   },
+   "image": {
+    "samples": 0,
+    "availability": null,
+    "accuracy": null,
+    "json_valid_rate": null,
+    "amount_accuracy": null,
+    "currency_accuracy": null,
+    "foreign_currency_accuracy": null,
+    "ttft_ms_p50": null,
+    "total_ms_p50": null,
+    "tokens_per_sec_p50": null,
+    "errors": {},
+    "score": 0.0,
+    "eligible": false,
+    "rank": null
+   },
+   "last_tested_at": "2026-12-24T23:51:45Z",
+   "last_ok": true,
+   "last_error": null
   },
   {
    "id": "z-ai/glm-5.3:free",
@@ -390,8 +390,8 @@
    "vision": false,
    "context_length": 1048576,
    "text": {
-    "samples": 37,
-    "availability": 0.0541,
+    "samples": 39,
+    "availability": 0.0513,
     "accuracy": 1.0,
     "json_valid_rate": 1.0,
     "amount_accuracy": 1.0,
@@ -401,9 +401,9 @@
     "total_ms_p50": 6443.0,
     "tokens_per_sec_p50": 101.2,
     "errors": {
-     "rate_limited": 35
+     "rate_limited": 37
     },
-    "score": 0.7023,
+    "score": 0.7014,
     "eligible": false,
     "rank": null
    },
@@ -423,7 +423,7 @@
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-24T19:16:09Z",
+   "last_tested_at": "2026-12-24T23:50:19Z",
    "last_ok": false,
    "last_error": "rate_limited"
   },
@@ -433,8 +433,8 @@
    "vision": false,
    "context_length": 1000000,
    "text": {
-    "samples": 38,
-    "availability": 0.0263,
+    "samples": 39,
+    "availability": 0.0256,
     "accuracy": 1.0,
     "json_valid_rate": 1.0,
     "amount_accuracy": 1.0,
@@ -444,9 +444,9 @@
     "total_ms_p50": 16948,
     "tokens_per_sec_p50": 68.3,
     "errors": {
-     "empty": 37
+     "empty": 38
     },
-    "score": 0.6513,
+    "score": 0.6511,
     "eligible": false,
     "rank": null
    },
@@ -466,7 +466,7 @@
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-24T19:17:51Z",
+   "last_tested_at": "2026-12-24T23:51:58Z",
    "last_ok": false,
    "last_error": "empty"
   },
@@ -476,8 +476,8 @@
    "vision": false,
    "context_length": 262144,
    "text": {
-    "samples": 38,
-    "availability": 0.3947,
+    "samples": 39,
+    "availability": 0.3846,
     "accuracy": 0.9143,
     "json_valid_rate": 0.9333,
     "amount_accuracy": 0.9333,
@@ -487,9 +487,9 @@
     "total_ms_p50": 37962,
     "tokens_per_sec_p50": 18.6,
     "errors": {
-     "empty": 23
+     "empty": 24
     },
-    "score": 0.6295,
+    "score": 0.6265,
     "eligible": false,
     "rank": null
    },
@@ -509,13 +509,58 @@
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-24T19:19:00Z",
+   "last_tested_at": "2026-12-24T23:52:20Z",
    "last_ok": true,
    "last_error": null
   },
   {
    "id": "google/gemma-4-26b-a4b-it:free",
    "name": "Google: Gemma 4 26B A4B  (free)",
+   "vision": true,
+   "context_length": 262144,
+   "text": {
+    "samples": 21,
+    "availability": 0.0,
+    "accuracy": null,
+    "json_valid_rate": null,
+    "amount_accuracy": null,
+    "currency_accuracy": null,
+    "foreign_currency_accuracy": null,
+    "ttft_ms_p50": null,
+    "total_ms_p50": null,
+    "tokens_per_sec_p50": null,
+    "errors": {
+     "rate_limited": 21
+    },
+    "score": 0.0,
+    "eligible": false,
+    "rank": null
+   },
+   "image": {
+    "samples": 19,
+    "availability": 0.0,
+    "accuracy": null,
+    "json_valid_rate": null,
+    "amount_accuracy": null,
+    "currency_accuracy": null,
+    "foreign_currency_accuracy": null,
+    "ttft_ms_p50": null,
+    "total_ms_p50": null,
+    "tokens_per_sec_p50": null,
+    "errors": {
+     "rate_limited": 19
+    },
+    "score": 0.0,
+    "eligible": false,
+    "rank": null
+   },
+   "last_tested_at": "2026-12-24T23:52:27Z",
+   "last_ok": false,
+   "last_error": "rate_limited"
+  },
+  {
+   "id": "google/gemma-4-31b-it:free",
+   "name": "Google: Gemma 4 31B (free)",
    "vision": true,
    "context_length": 262144,
    "text": {
@@ -537,7 +582,7 @@
     "rank": null
    },
    "image": {
-    "samples": 18,
+    "samples": 20,
     "availability": 0.0,
     "accuracy": null,
     "json_valid_rate": null,
@@ -548,58 +593,13 @@
     "total_ms_p50": null,
     "tokens_per_sec_p50": null,
     "errors": {
-     "rate_limited": 18
+     "rate_limited": 20
     },
     "score": 0.0,
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-24T19:19:08Z",
-   "last_ok": false,
-   "last_error": "rate_limited"
-  },
-  {
-   "id": "google/gemma-4-31b-it:free",
-   "name": "Google: Gemma 4 31B (free)",
-   "vision": true,
-   "context_length": 262144,
-   "text": {
-    "samples": 19,
-    "availability": 0.0,
-    "accuracy": null,
-    "json_valid_rate": null,
-    "amount_accuracy": null,
-    "currency_accuracy": null,
-    "foreign_currency_accuracy": null,
-    "ttft_ms_p50": null,
-    "total_ms_p50": null,
-    "tokens_per_sec_p50": null,
-    "errors": {
-     "rate_limited": 19
-    },
-    "score": 0.0,
-    "eligible": false,
-    "rank": null
-   },
-   "image": {
-    "samples": 19,
-    "availability": 0.0,
-    "accuracy": null,
-    "json_valid_rate": null,
-    "amount_accuracy": null,
-    "currency_accuracy": null,
-    "foreign_currency_accuracy": null,
-    "ttft_ms_p50": null,
-    "total_ms_p50": null,
-    "tokens_per_sec_p50": null,
-    "errors": {
-     "rate_limited": 19
-    },
-    "score": 0.0,
-    "eligible": false,
-    "rank": null
-   },
-   "last_tested_at": "2026-12-24T19:19:11Z",
+   "last_tested_at": "2026-12-24T23:52:31Z",
    "last_ok": false,
    "last_error": "rate_limited"
   },
@@ -609,7 +609,7 @@
    "vision": false,
    "context_length": 1000000,
    "text": {
-    "samples": 38,
+    "samples": 40,
     "availability": 0.0,
     "accuracy": null,
     "json_valid_rate": null,
@@ -620,7 +620,7 @@
     "total_ms_p50": null,
     "tokens_per_sec_p50": null,
     "errors": {
-     "http_error": 38
+     "http_error": 40
     },
     "score": 0.0,
     "eligible": false,
@@ -642,7 +642,7 @@
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-24T19:19:04Z",
+   "last_tested_at": "2026-12-24T23:52:24Z",
    "last_ok": false,
    "last_error": "http_error"
   }
