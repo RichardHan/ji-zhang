@@ -196,6 +196,34 @@ test('money sent to you is income with the payer as the note; money you send sta
   assert.equal(shop.draft.type, '支出')
 })
 
+test('Samsung Wallet and Google 錢包 on a Galaxy phone', () => {
+  // Merchant as the title, amount and card in the text (both wallets do this for card taps).
+  const titled = parse('com.samsung.android.spay', '範例便利商店', 'NT$65，使用 Visa •••• 0000 付款')
+  assert.equal(titled.draft.amount, 65)
+  assert.equal(titled.draft.note, '範例便利商店')
+  assert.equal(titled.draft.account, '信用卡')
+  // Generic title, merchant in prose, wallet name trimmed.
+  const prose = parse('com.samsung.android.spay', 'Samsung Wallet', '您已於範例書店使用 Samsung Pay 付款 NT$320')
+  assert.equal(prose.draft.amount, 320)
+  assert.equal(prose.draft.note, '範例書店')
+  // No merchant at all: still a draft, the review card asks for the shop.
+  const bare = parse('com.samsung.android.spay', 'Samsung Wallet', '付款完成 NT$120')
+  assert.equal(bare.draft.amount, 120)
+  assert.match(bare.notice, /沒有讀到商家/)
+  const google = parse('com.google.android.apps.walletnfcrel', 'Google 錢包', '已在範例咖啡付款 NT$95')
+  assert.equal(google.draft.note, '範例咖啡')
+})
+
+test('悠遊卡 transit tap in a wallet is 交通; a top-up alone is not spending', () => {
+  const ride = parse('com.samsung.android.spay', '悠遊卡', '搭乘捷運扣款 NT$20，餘額 NT$180')
+  assert.equal(ride.draft.amount, 20)
+  assert.equal(ride.draft.category, '交通')
+  assert.equal(ride.draft.note, '悠遊卡')
+  assert.equal(ride.draft.type, '支出')
+  // Moving money onto the card is not a purchase; the card issuer's push covers the charge.
+  assert.equal(parse('com.samsung.android.spay', '悠遊卡', '加值成功 NT$500，餘額 NT$680'), null)
+})
+
 test('a December purchase notified in January keeps last year', () => {
   const january = Date.parse('2027-01-01T00:20:00+08:00')
   assert.equal(n.notificationDate('於12/31 23:58消費', january), '2026-12-31')

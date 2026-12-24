@@ -285,6 +285,8 @@ function account(text: string, kind: NotificationAppKind | undefined): string {
   return ''
 }
 
+const TRANSIT = /捷運|公車|客運|台鐵|臺鐵|高鐵|輕軌|乘車|搭乘|進站|出站|車資|YouBike/i
+
 /**
  * One notification -> one draft, or null when it is not a completed transaction
  * (OTP, declined/cancelled, promotion, empty or system-redacted text).
@@ -301,10 +303,12 @@ export function parseNotification(item: CapturedNotification, app?: Notification
   const income = !refund && (TO_YOU.test(whole) || (INCOME.test(whole) && !/消費|刷卡|付款|扣款|轉出/.test(whole)))
   const type: DraftTransaction['type'] = refund || income ? '收入' : '支出'
   const merchant = notificationMerchant(title, text, item.packageName)
+  // Transit taps (悠遊卡 / 一卡通 in a wallet) name the ride, not a shop.
+  const transit = !refund && type === '支出' && (!merchant || /^(?:悠遊卡|一卡通|iPASS|icash)/i.test(merchant)) && TRANSIT.test(whole)
   const draft: DraftTransaction = {
     date: notificationDate(text, item.postedAt),
     amount,
-    category: refund ? '退款' : category(merchant, type),
+    category: refund ? '退款' : transit ? '交通' : category(merchant, type),
     account: account(whole, app?.kind),
     note: merchant,
     type,
