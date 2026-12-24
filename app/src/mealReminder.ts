@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core'
+import { Preferences } from '@capacitor/preferences'
 import { shallowRef, watch } from 'vue'
 import { addDaysISO, todayISO } from './dates'
 import type { DraftTransaction, PendingBatch, Transaction } from './types'
@@ -120,9 +121,19 @@ interface EntrySource {
   pendingBatches: { value: PendingBatch[] }
 }
 
-/** Sends the recent records to the phone now (the native side ignores them while the reminder is off). */
+// Remembered on the web side too, so records are only handed to the native reminder while it
+// is on (and the native plugin is not called at all otherwise).
+const ON_KEY = 'meal_reminder_on'
+
+export async function rememberMealReminder(on: boolean): Promise<void> {
+  if (on) await Preferences.set({ key: ON_KEY, value: '1' })
+  else await Preferences.remove({ key: ON_KEY })
+}
+
+/** Sends the recent records to the phone now, only while the reminder is on. */
 export async function syncMealEntries(app: EntrySource): Promise<void> {
   if (!mealReminderAvailable()) return
+  if ((await Preferences.get({ key: ON_KEY })).value !== '1') return
   await mealReminder.syncEntries({ entries: syncEntries(app.state.transactions, app.pendingBatches.value, todayISO()) })
 }
 

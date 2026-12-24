@@ -5,7 +5,7 @@ import { App as CapacitorApp } from '@capacitor/app'
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core'
 import { useApp } from '../composables/useApp'
 import {
-  mealDraft, mealReminder, mealReminderAvailable, pendingMealTarget, syncMealEntries,
+  mealDraft, mealReminder, mealReminderAvailable, pendingMealTarget, rememberMealReminder, syncMealEntries,
   type MealHabit, type MealStatus, type MealStay,
 } from '../mealReminder'
 
@@ -34,6 +34,7 @@ async function refresh() {
   if (!available) return
   const [s, h, list] = await Promise.all([mealReminder.getStatus(), mealReminder.listHabits(), mealReminder.listStays()])
   status.value = s
+  await rememberMealReminder(s.enabled)
   habits.value = h.habits
   stays.value = list.stays
 }
@@ -74,6 +75,7 @@ function turnOn() {
       return
     }
     status.value = await mealReminder.setEnabled({ enabled: true })
+    await rememberMealReminder(true)
     await syncMealEntries(app).catch(() => {})
     message.value = s.notifications ? '已開啟。午餐和晚餐時段結束後半小時會檢查一次。' : '已開啟，但通知被關掉了，提醒會看不到。'
   })
@@ -82,6 +84,7 @@ function turnOn() {
 function turnOff() {
   return run(async () => {
     status.value = await mealReminder.setEnabled({ enabled: false })
+    await rememberMealReminder(false)
     message.value = '已關閉，並刪除手機上的位置紀錄。學到的習慣會保留，可在下面刪除。'
   })
 }
