@@ -10,6 +10,12 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
+    <!-- Missed-meal reminder: off until turned on in the app. One location sample every 15
+         minutes in the 午餐/晚餐 windows only, kept on the phone; needs 「一律允許」 location. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- Payment-notification capture (#11): opens the system dialog that sets battery use to
          不受限制 so One UI does not stop the listener. Sideloaded app, no Play policy. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -100,6 +106,13 @@
                 <data android:scheme="jizhang" android:host="add" />
             </intent-filter>
 
+            <!-- Missed-meal reminder notifications: jizhang://meal/<stay id> | habits. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="jizhang" android:host="meal" />
+            </intent-filter>
+
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
@@ -128,6 +141,20 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- Missed-meal reminder (off by default): alarms, the background check and the
+             「不用記」 notification button. None is reachable from other apps. -->
+        <receiver android:name=".MealAlarmReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".MealActionReceiver" android:exported="false" />
+        <service
+            android:name=".MealCheckJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

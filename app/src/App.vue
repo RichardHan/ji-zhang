@@ -9,10 +9,12 @@ import { Capacitor, type PluginListenerHandle } from '@capacitor/core'
 import { App as CapacitorApp } from '@capacitor/app'
 import { parseQuickEntryUrl, peekQuick, quickRoute, requestQuick, routeAfterSetup } from './quickEntry'
 import { watchCapturedNotifications } from './notificationCapture'
+import { parseMealUrl, pendingMealTarget, watchMealEntries } from './mealReminder'
 
 const app = useApp()
 const { state, hasSheet, hydrate } = app
 let stopNotifications: (() => void) | undefined
+let stopMealSync: (() => void) | undefined
 const route = useRoute()
 const router = useRouter()
 const bare = computed(() => Boolean(route.meta.bare))
@@ -34,6 +36,13 @@ function maybeRedirect() {
 // Widget buttons and App Shortcuts open jizhang://add/{photo,voice,manual}. The App
 // plugin retains the event, so a cold-start URL arrives once this listener attaches.
 const urlListener = Capacitor.isNativePlatform() ? CapacitorApp.addListener('appUrlOpen', ({ url }) => {
+  // 漏記餐費提醒 notifications open jizhang://meal/<stay id> (補記) or jizhang://meal/habits.
+  const meal = parseMealUrl(url)
+  if (meal) {
+    pendingMealTarget.value = meal
+    if (state.ready && state.signedIn && hasSheet.value && route.name !== 'meal') void router.push({ name: 'meal' })
+    return
+  }
   const action = parseQuickEntryUrl(url)
   if (!action) return
   requestQuick(action)
@@ -70,10 +79,16 @@ onMounted(async () => {
   maybeRedirect()
   // Payment notifications captured while the app was closed enter the 待確認 list now.
   stopNotifications = watchCapturedNotifications(app)
+  // Lets the missed-meal reminder skip meals that are already recorded.
+  stopMealSync = watchMealEntries(app)
+  if (pendingMealTarget.value && state.signedIn && hasSheet.value) {
+    await router.replace({ name: 'meal' })
+    return
+  }
   if ((shareRoute.value || peekQuick()) && state.signedIn && hasSheet.value) await router.replace(routeAfterSetup(shareRoute.value))
 })
 
-onUnmounted(() => stopNotifications?.())
+onUnmounted(() => { stopNotifications?.(); stopMealSync?.() })
 
 watch(
   () => [state.ready, state.signedIn, hasSheet.value, route.name],
