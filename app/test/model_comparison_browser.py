@@ -67,7 +67,7 @@ def scenario(browser, url):
     page.wait_for_function("localStorage.getItem('CapacitorStorage.ai_provider') === 'nano'")
     page.reload()
     page.get_by_role("link", name="記一筆").click()
-    page.get_by_role("textbox", name="用 AI 記帳（TWD）").fill("午餐 120")
+    page.get_by_role("textbox", name="一句話記帳（TWD）").fill("午餐 120")
     page.get_by_role("button", name="解析並預覽").click()
     expect(page.get_by_text("模型：本機 Gemini Nano · gemini-nano")).to_be_visible()
     assert [c["runtime"] for c in page.evaluate("window.localCalls")] == ["nano"]

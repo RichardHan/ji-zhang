@@ -399,3 +399,11 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
 @media (max-width: 460px) {
   .source-options { display: grid; grid-template-columns: repeat(2, 1fr); }
 }
+
+/* 一句話記帳: rows parsed on the phone, confirmed with one tap. */
+.quick-preview {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--surface);
+}
