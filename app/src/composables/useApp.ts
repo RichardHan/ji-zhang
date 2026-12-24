@@ -25,6 +25,7 @@ import {
   type NotificationPlan,
 } from '../notificationDedupe'
 import { storage } from '../storage'
+import { checkBudgetAlerts } from '../budgetAlert'
 import { normalizeAutoSourceOrder, type AutoAiSource } from '../ai/source-order'
 import type {
   AiProviderId,
@@ -409,6 +410,8 @@ function createAppStore() {
       if (book === reviewBook.value && id === state.spreadsheetId && state.signedIn) {
         state.transactions = transactions
         listedBook.value = book
+        // Budget reminders are a side effect; a failure must never break loading the ledger.
+        void checkBudgetAlerts(transactions, currentMonth()).catch(() => {})
       }
     } finally {
       state.loading = false
