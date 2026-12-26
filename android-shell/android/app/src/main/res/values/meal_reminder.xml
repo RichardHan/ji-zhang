@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="meal_reminder_channel">漏記餐費提醒</string>
+    <string name="meal_reminder_channel_description">午餐或晚餐時段在外停留卻沒記帳時提醒你補記</string>
+    <string name="meal_reminder_add">補記</string>
+    <string name="meal_reminder_no_expense">不用記</string>
+    <string name="meal_reminder_habit_title">學到新習慣</string>
+    <string name="meal_reminder_habit_text">%1$s：之後這個時段在這裡就不提醒。猜錯了可以到拾帳「漏記餐費提醒」刪除。</string>
+</resources>
