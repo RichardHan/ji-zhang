@@ -18,6 +18,7 @@ const KEYS = {
   paidFailureFallbackToFree: 'paid_failure_fallback_free',
   modelsCache: 'openrouter_models_cache',
   modelsCacheAt: 'openrouter_models_cache_at',
+  benchCache: 'openrouter_bench_cache',
   spreadsheetId: 'spreadsheet_id',
   spreadsheetUrl: 'spreadsheet_url',
   email: 'google_email',
@@ -98,6 +99,8 @@ export const storage = {
     await set(KEYS.modelsCache, json)
     await set(KEYS.modelsCacheAt, String(cachedAt))
   },
+  getBenchCache: () => get(KEYS.benchCache),
+  setBenchCache: (json: string) => set(KEYS.benchCache, json),
   getSpreadsheetId: () => get(KEYS.spreadsheetId),
   setSpreadsheetId: (value: string) => set(KEYS.spreadsheetId, value.trim()),
   getSpreadsheetUrl: () => get(KEYS.spreadsheetUrl),
