@@ -69,6 +69,8 @@ public class NotificationCaptureService extends NotificationListenerService {
         }
         boolean queued = NotificationCaptureStore.offer(this, packageName, title, text, sbn.getPostTime(), System.currentTimeMillis());
         Log.i(TAG, (queued ? "Queued " : "Repeat from ") + packageName);
+        // A payment during a meal window means that meal is already being recorded.
+        if (queued) MealReminderStore.notePayment(this, sbn.getPostTime());
     }
 
     private static CharSequence body(Bundle extras) {

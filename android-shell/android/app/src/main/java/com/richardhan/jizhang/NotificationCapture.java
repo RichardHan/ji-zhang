@@ -42,8 +42,15 @@ final class NotificationCapture {
     private static final Pattern OTP = Pattern.compile(
             "驗證碼|認證碼|動態密碼|一次性密碼|交易密碼|安全碼|\\bOTP\\b|verification code|passcode|one[- ]time (?:password|code)",
             Pattern.CASE_INSENSITIVE);
+    /** Mirrors the currencies app/src/notification.ts reads (codes, $ variants, symbols, Chinese names). */
+    private static final String CURRENCY = "USD|JPY|EUR|HKD|KRW|CNY|GBP|SGD|THB|AUD|CAD|NZD|MYR|VND|PHP|MOP|CHF|RMB"
+            + "|円|日[幣圓元]|美[元金]|歐元|港[幣元]|韓[元圜]|人民幣|英鎊|新加坡幣|泰銖";
     private static final Pattern MONEY = Pattern.compile(
-            "(?:NT\\$|NTD|TWD|新[臺台]幣|[臺台]幣|US\\$|USD|JPY|EUR|HKD|\\$)\\s*\\d|\\d\\s*(?:元|NTD|TWD)|[零一二兩三四五六七八九十百千萬]+\\s*元",
+            "(?:NT\\$|NTD|TWD|新[臺台]幣|[臺台]幣|[A-Z]{0,3}\\$|[A-Z]{2}¥|[¥€£₩฿₫]|" + CURRENCY + ")\\s*\\d"
+                    + "|\\d\\s*(?:元|NTD|TWD|" + CURRENCY + ")"
+                    + "|[零一二兩三四五六七八九十百千萬]+\\s*元"
+                    // "付款金額：120" from wallets that never print a currency.
+                    + "|金額\\s*[:：]?\\s*\\d",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern SPACE = Pattern.compile("[\\t\\x0B\\f\\r ]+");
 

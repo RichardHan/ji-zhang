@@ -28,7 +28,7 @@ async function select(camera: boolean, quick = false) {
       if (quick) notice.value = '沒有拍到照片。可以再按「拍攝收據」重拍，或改用「選取照片」。'
       return
     }
-    const id = await stageDrafts([receiptDraft(photo.text ?? '')], { kind: 'photo' }, book)
+    const id = await stageDrafts([receiptDraft(photo.text ?? '')], { kind: 'photo', receipt: photo.original }, book)
     if (!id || book !== reviewBook.value) return
     receiptPreviews.set(id, photo.preview)
     if (mounted) await router.push({ name: 'review' })
@@ -58,7 +58,7 @@ watch(
 <template>
   <section v-if="nativeReceipts" ref="section" class="card stack" style="margin-top: 16px">
     <h2 style="margin: 0; font-size: 1.05rem">拍照記帳</h2>
-    <p class="muted small" style="margin: 0">在手機上辨識收據。照片只供本次核對，確認後才會將交易寫入試算表。</p>
+    <p class="muted small" style="margin: 0">在手機上辨識收據。確認後才會將交易寫入試算表；收據原圖只存在這支手機（不上傳），之後可在「明細」查看。</p>
     <div class="row">
       <button class="btn ghost grow" :disabled="reading || reviewBusy || state.loading" @click="select(true)">拍攝收據</button>
       <button class="btn ghost grow" :disabled="reading || reviewBusy || state.loading" @click="select(false)">選取照片</button>

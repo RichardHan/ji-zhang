@@ -3,6 +3,7 @@ import {
   PREFERRED_FREE_VISION_MODELS,
 } from '../constants'
 import { storage } from '../storage'
+import { applyBenchOrder, getBenchRanking, type BenchRanking } from './bench-ranking'
 
 const MODELS_URL = 'https://openrouter.ai/api/v1/models'
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000
@@ -95,7 +96,12 @@ function uniqueIds(ids: string[]): string[] {
   return out
 }
 
-export function rankFreeCandidates(models: CatalogModel[], kind: ModelKind): string[] {
+/**
+ * Free candidates in the order auto-pick tries them: the bench's recommended models first (when a
+ * recent ranking is available), then the built-in preferred list, then the rest alphabetically,
+ * and models the bench found (almost) never answering last.
+ */
+export function rankFreeCandidates(models: CatalogModel[], kind: ModelKind, bench: BenchRanking | null = null): string[] {
   const preferred: string[] =
     kind === 'vision' ? [...PREFERRED_FREE_VISION_MODELS] : [...PREFERRED_FREE_TEXT_MODELS]
   const eligible = models.filter((m) => m.isFree && (kind === 'text' || m.isVision))
@@ -105,7 +111,7 @@ export function rankFreeCandidates(models: CatalogModel[], kind: ModelKind): str
     .map((m) => m.id)
     .filter((id) => !head.includes(id))
     .sort((a, b) => a.localeCompare(b))
-  return uniqueIds([...head, ...rest])
+  return applyBenchOrder(uniqueIds([...head, ...rest]), bench, kind)
 }
 
 export function fallbackCandidateIds(kind: ModelKind): string[] {
@@ -189,7 +195,7 @@ export async function resolveModelCandidates(
   } catch {
     return { ids: fallbackCandidateIds(kind), source: 'fallback' }
   }
-  const ids = rankFreeCandidates(models, kind)
+  const ids = rankFreeCandidates(models, kind, await getBenchRanking())
   if (!ids.length) throw new Error(kind === 'vision' ? '目前清單沒有免費的圖片模型。' : '目前清單沒有免費的文字模型。')
   return { ids, source: 'catalog' }
 }

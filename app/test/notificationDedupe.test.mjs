@@ -141,6 +141,19 @@ test('foreign-currency pushes compare currency and amount, never as TWD', () => 
   assert.deepEqual(d.planNotification(usd, [pending('p1', a)]), { action: 'new' })
 })
 
+test('Google Wallet ¥ push and the card issuer JPY push for one charge merge', () => {
+  const wallet = incoming('com.google.android.apps.walletnfcrel', '範例拉麵', '¥1,200，使用 Visa •••• 0000 付款', '10:00')
+  const bank = incoming('com.cathaybk.mymobibank.android', '信用卡消費通知', '您的信用卡末四碼0000於12/06 10:01在範例拉麵刷卡消費 JPY 1,200', '10:01')
+  assert.equal(wallet.seen.charge, 'JPY 1200 支出')
+  assert.equal(d.planNotification(bank, [pending('p1', wallet)]).action, 'merge')
+})
+
+test('new wallet names in front of the shop name still match', () => {
+  assert.ok(d.merchantsCompatible('全盈+PAY-範例藥局', '範例藥局'))
+  assert.ok(d.merchantsCompatible('iPASS MONEY 範例豆花', '範例豆花'))
+  assert.ok(d.merchantsCompatible('Pi拍錢包-範例書店', '範例書店'))
+})
+
 test('no amount read: never merged', () => {
   const vague = incoming('com.jkos.app', '街口支付', '您已於「範例麵店」付款，金額九十五元', '12:30')
   assert.equal(vague.seen.charge, '')
