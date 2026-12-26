@@ -57,7 +57,7 @@ def scenario(browser, url, edit, expected_text, expected_label):
             })) localStorage.setItem('CapacitorStorage.' + key, value)
         """)
         page.goto(url)
-        field = page.get_by_role("textbox", name="用 AI 記帳（TWD）")
+        field = page.get_by_role("textbox", name="一句話記帳（TWD）")
         dictate = page.get_by_role("button", name="使用語音輸入")
         dictate.click()
         expect(field).to_have_value(TRANSCRIPT)

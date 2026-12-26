@@ -133,6 +133,18 @@
                 android:resource="@xml/quick_entry_widget_info" />
         </receiver>
 
+        <!-- 「語音記帳」 Quick Settings tile: opens jizhang://add/voice, nothing else. -->
+        <service
+            android:name=".QuickEntryTileService"
+            android:label="@string/quick_tile_label"
+            android:icon="@drawable/ic_tile_voice"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- Payment-notification capture (#11). Inert until the user turns it on in the app and
              grants 通知存取權; only allowlisted apps are read. -->
         <service

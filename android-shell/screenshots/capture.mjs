@@ -452,7 +452,7 @@ try {
   await screen('/review', '沒有待確認的記錄。')
 
   await go('/')
-  await shot('13-home-with-key', '記一筆，AI 已設定', '/', '用 AI 記帳（TWD）')
+  await shot('13-home-with-key', '記一筆，AI 已設定', '/', '一句話記帳（TWD）')
   await click('使用語音輸入')
   await until('mock speech transcript', () => evaluate(() => document.querySelector('#ai-transaction-input')?.value === '午餐 180'))
   await shot('14-home-dictation', '語音輸入完成', '/', '已轉成文字', '#ai-transaction-input')
@@ -530,7 +530,7 @@ try {
   deepLink('voice')
   await until('quick-entry dictation transcript', () => evaluate(() =>
     document.querySelector('#ai-transaction-input')?.value === '午餐 180'))
-  await shot('38-quick-voice', '桌面捷徑，錄音記帳', '/', '從桌面捷徑開啟錄音記帳', '#ai-transaction-input')
+  await shot('38-quick-voice', '桌面捷徑，語音一句話記帳', '/', '直接記這幾筆', '.quick-preview')
   await go('/review')
   const photoBatches = await evaluate(() => document.querySelectorAll('details').length)
   deepLink('photo')

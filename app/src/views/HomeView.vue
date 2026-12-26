@@ -3,14 +3,16 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { hasAnyLocalReady, parseText, parseImage } from '../ai'
 import { useApp } from '../composables/useApp'
-import { formatTWD } from '../dates'
+import { formatDateLabel, formatTWD, todayISO } from '../dates'
 import { bookkeepingSpeech, canUseBookkeepingSpeech } from '../speech'
 import ReceiptPhotoInput from '../components/ReceiptPhotoInput.vue'
 import { Capacitor } from '@capacitor/core'
 import { storage } from '../storage'
 import { pendingQuick, takeQuick } from '../quickEntry'
+import { parseQuickEntry } from '../quickParse'
+import { similarTransactionKey } from '../review'
 
-const { state, reviewBook, reviewBusy, pendingBatches, stageDrafts, aiSettings } = useApp()
+const { state, reviewBook, reviewBusy, reviewTransactions, pendingBatches, stageDrafts, confirmPendingBatch, aiSettings } = useApp()
 const router = useRouter()
 const prompt = ref('')
 const parsing = ref(false)
@@ -28,6 +30,15 @@ const speechStatus = ref('')
 const speechError = ref('')
 const quickNotice = ref('')
 const pendingCount = computed(() => pendingBatches.value.reduce((total, batch) => total + batch.drafts.length, 0))
+// 「午餐 120」 said or typed: parsed on the phone by rules (quickParse.ts), confirmed with one tap.
+// Sentences the rules cannot read still go through 「解析並預覽」 (AI).
+const quick = computed(() => {
+  if (photoName.value || photoDataUrl.value || !prompt.value.trim()) return undefined
+  const result = parseQuickEntry(prompt.value, todayISO(), state.transactions)
+  return result.drafts.length ? result : undefined
+})
+const quickBusy = ref(false)
+const quickDone = ref('')
 let restoredDraftId: string | null = null
 let removeRestoreListener: (() => Promise<void>) | undefined
 let mounted = true
@@ -61,7 +72,9 @@ function applySpeechResult(text?: string) {
   const existing = prompt.value.trimEnd()
   prompt.value = existing ? `${existing}\n${transcript}` : transcript
   usedVoice.value = true
-  speechStatus.value = '已轉成文字，可先修改，再按「解析並預覽」。'
+  speechStatus.value = quick.value
+    ? '已轉成文字，檢查下方內容後按「確認入帳」就記好；也可以先修改文字。'
+    : '已轉成文字，可先修改，再按「解析並預覽」。'
 }
 
 onMounted(async () => {
@@ -138,7 +151,7 @@ watch(
       speechError.value = '這台裝置無法使用 Android 語音辨識，請改用鍵盤輸入。'
       return
     }
-    quickNotice.value = '從桌面捷徑開啟錄音記帳：說完會先轉成文字，可修改後再按「解析並預覽」。'
+    quickNotice.value = '說一句話，例如「午餐 120」或「計程車 250 昨天」，確認後就記好。'
     void dictate()
   },
   { immediate: true },
@@ -191,8 +204,53 @@ watch(prompt, (text) => {
   if (!text.trim()) {
     usedVoice.value = false
     speechStatus.value = ''
+  } else {
+    quickDone.value = ''
   }
 })
+
+const quickDisabled = computed(() => !quick.value || quickBusy.value || speechBusy.value || parsing.value || photoReading.value || reviewBusy.value || state.loading || !reviewBook.value)
+
+function draftLabel(draft: { note: string; category: string; amount: number; type: string }): string {
+  return `${draft.note || draft.category} ${draft.type === '收入' ? '+' : ''}${formatTWD(draft.amount)}`
+}
+
+// One tap: stage the parsed rows and write them to the sheet. Rows that look like a record
+// already in the ledger go to the review list instead, where the duplicate hint is shown.
+async function quickConfirm(review = false) {
+  const result = quick.value
+  if (!result || quickDisabled.value) return
+  const book = reviewBook.value
+  const drafts = result.drafts.map((draft) => ({ ...draft }))
+  const kind = usedVoice.value ? 'voice' : 'manual'
+  quickBusy.value = true
+  quickDone.value = ''
+  parseError.value = ''
+  speechError.value = ''
+  restoredDraftId = null
+  let staged = false
+  try {
+    const booked = new Set(reviewTransactions.value.map(similarTransactionKey))
+    const keys = drafts.map(similarTransactionKey)
+    const duplicate = keys.some((key, i) => key && (booked.has(key) || keys.indexOf(key) !== i))
+    const id = await stageDrafts(drafts, { kind, modelUsed: '本機規則（不經 AI）' }, book)
+    staged = true
+    if (!mounted || book !== reviewBook.value) return
+    prompt.value = ''
+    if (review || duplicate || !id) {
+      if (router.currentRoute.value.name === 'home') await router.push({ name: 'review' })
+      return
+    }
+    const { count, warnings } = await confirmPendingBatch(id)
+    if (!mounted) return
+    quickDone.value = [`已記好 ${count} 筆：${drafts.map(draftLabel).join('、')}`, ...warnings].join(' ')
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    parseError.value = staged ? `${message} 這幾筆已放在待確認清單，可稍後再確認。` : message
+  } finally {
+    quickBusy.value = false
+  }
+}
 
 async function parse() {
   if (photoReading.value || speechBusy.value || parsing.value || reviewBusy.value || state.loading || (!prompt.value.trim() && !photoDataUrl.value) || !canParse()) return
@@ -225,20 +283,21 @@ const recent = () => state.transactions.slice(0, 5)
 <template>
   <div class="page">
     <h1 class="page-title ledger-title">記一筆</h1>
-    <p class="page-sub">打一句話，例如「午餐 120 信用卡」或「昨天晚餐 350 搭車 180」。</p>
+    <p class="page-sub">說或打一句話，例如「午餐 120 信用卡」或「計程車 250 昨天」。抓得到金額就能直接確認入帳，不用等 AI。</p>
 
     <div v-if="!canParse()" class="banner warn">
-      目前選擇的 AI 來源尚未就緒。可以先用手動記帳，或到
+      目前選擇的 AI 來源尚未就緒。「午餐 120」這種一句話不用 AI 也能記；其他可以先用手動記帳，或到
       <router-link to="/settings">設定</router-link>
       下載本機模型或貼上金鑰（預設會自動選免費模型）。
     </div>
     <div v-if="parseError" class="banner error">{{ parseError }}</div>
     <div v-if="quickNotice" class="banner ok" role="status">{{ quickNotice }}</div>
+    <div v-if="quickDone" class="banner ok" role="status">{{ quickDone }}</div>
     <p><router-link to="/review">待確認清單（{{ pendingCount }} 筆）</router-link></p>
 
     <div class="card stack ai-box">
       <div class="field">
-        <label for="ai-transaction-input">用 AI 記帳（TWD）</label>
+        <label for="ai-transaction-input">一句話記帳（TWD）</label>
         <textarea
           id="ai-transaction-input"
           v-model="prompt"
@@ -268,8 +327,27 @@ const recent = () => state.transactions.slice(0, 5)
         <p v-if="speechStatus" class="muted small" role="status" style="margin: 0">{{ speechStatus }}</p>
         <p v-if="speechError" class="banner error" role="alert" style="margin: 0">{{ speechError }}</p>
       </template>
+      <div v-if="quick" class="quick-preview stack" aria-live="polite">
+        <div class="muted small">直接記這幾筆（在手機上解析，不經 AI）</div>
+        <div v-for="(d, i) in quick.drafts" :key="i" class="tx-item">
+          <div>
+            <div>{{ d.note || d.category }}</div>
+            <div class="meta">{{ formatDateLabel(d.date) }} · {{ d.category }}{{ d.account ? ' · ' + d.account : '' }}</div>
+          </div>
+          <div class="amount" :class="d.type === '收入' ? 'income' : 'expense'">
+            {{ d.type === '收入' ? '+' : '-' }}{{ formatTWD(d.amount) }}
+          </div>
+        </div>
+        <p v-if="quick.leftovers.length" class="banner warn" style="margin: 0">
+          沒抓到金額，不會記：「{{ quick.leftovers.join('」「') }}」。要整句交給 AI，請按「解析並預覽」。
+        </p>
+        <button type="button" class="btn accent block" :disabled="quickDisabled" @click="quickConfirm()">
+          {{ quickBusy ? '入帳中…' : quick.leftovers.length ? `只記這 ${quick.drafts.length} 筆` : `確認入帳（${quick.drafts.length} 筆）` }}
+        </button>
+        <button type="button" class="btn ghost block" :disabled="quickDisabled" @click="quickConfirm(true)">先放待確認，改一下再記</button>
+      </div>
       <p class="muted small" style="margin: 0">{{ (state.aiProvider === 'local' || state.aiProvider === 'nano') ? '文字與所選照片只在裝置上解析。' : state.aiProvider === 'auto' ? '按設定的優先順序嘗試；若輪到 OpenRouter，會將文字與所選照片送至雲端，只使用免費模型。' : '按下解析會將文字與所選照片送至 OpenRouter。' }}</p>
-      <button class="btn accent block" :disabled="photoReading || speechBusy || parsing || reviewBusy || state.loading || (!prompt.trim() && !photoDataUrl) || !canParse()" @click="parse">
+      <button class="btn block" :class="quick && !quick.leftovers.length ? 'ghost' : 'accent'" :disabled="photoReading || speechBusy || parsing || quickBusy || reviewBusy || state.loading || (!prompt.trim() && !photoDataUrl) || !canParse()" @click="parse">
         {{ parsing ? '解析中…' : '解析並預覽' }}
       </button>
       <button class="btn ghost block" @click="router.push('/add')">改用手動記一筆</button>

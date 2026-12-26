@@ -23,4 +23,6 @@
     <string name="quick_photo_long">拍收據記一筆</string>
     <string name="quick_voice_long">說一句話記一筆</string>
     <string name="quick_manual_long">手動輸入一筆</string>
+    <string name="quick_tile_label">語音記帳</string>
+    <string name="quick_tile_subtitle">拾帳 說一句記一筆</string>
 </resources>
