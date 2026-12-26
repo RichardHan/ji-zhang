@@ -32,6 +32,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         registerPlugin(VideoReceiptPlugin.class);
         registerPlugin(NotificationCapturePlugin.class);
         registerPlugin(MealReminderPlugin.class);
+        registerPlugin(BudgetAlertPlugin.class);
         super.onCreate(savedInstanceState);
     }
 

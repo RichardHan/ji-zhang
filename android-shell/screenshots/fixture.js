@@ -68,6 +68,17 @@
         : '範例觀察：這個月的主要支出是餐飲與交通。'
       return Response.json({ choices: [{ message: { content: result } }] })
     }
+    // Hourly free-model bench ranking (app/src/ai/bench-ranking.ts). Fabricated, dated just before the fixed clock.
+    if (url.origin === 'https://raw.githubusercontent.com'
+      && path === '/RichardHan/ji-zhang/bench-results/openrouter/latest.json' && req.method === 'GET') {
+      return Response.json({
+        schema_version: 1, generated_at: '2026-11-28T03:23:00Z', generated_at_taipei: '2026-11-28 11:23',
+        min_samples: 3, status: 'ok',
+        recommended: { text: 'fixture/free-text:free', vision: null }, fallbacks: { text: [], vision: [] },
+        models: [{ id: 'fixture/free-text:free', vision: false,
+          text: { samples: 12, score: 0.9, eligible: true }, image: { samples: 0, score: 0, eligible: false } }],
+      })
+    }
     if (url.origin === 'https://api.openstreetmap.org' && path === '/api/0.6/map.json' && req.method === 'GET') {
       return Response.json({ elements: [
         { type: 'node', id: 1, lat: 23.5, lon: 120.5, tags: { amenity: 'restaurant', name: '範例麵店' } },
@@ -102,6 +113,13 @@
         // Payment-notification capture (#11): the real listener service and its on-device queue.
         // The harness posts a fabricated notification from the shell package.
         if (plugin === 'NotificationCapture') return native(plugin, method, options)
+        // Budget reminders: the page only reads the status. No budget is saved in the gallery, so a
+        // notification attempt (or a permission prompt) would be a bug and is denied below.
+        if (plugin === 'BudgetAlert' && method === 'getStatus') return { enabled: true, canAsk: false }
+        // Original receipt photos: app-private files on the emulator only (fixture photos carry no original).
+        if (plugin === 'ReceiptPhoto' && ['listReceipts', 'pruneReceipts', 'keepReceipt', 'discardReceipt', 'deleteReceipt'].includes(method)) {
+          return native(plugin, method, options)
+        }
         // The emulator is x86_64: report on-device AI as unavailable so every run is deterministic
         // and the native LiteRT-LM / AICore code is never started.
         if (plugin === 'LocalAi' && method === 'getStatus') {

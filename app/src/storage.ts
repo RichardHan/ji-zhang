@@ -3,6 +3,7 @@ import type { AiProviderId, LocalModelId, ModelSelectionMode } from './types'
 import type { SpeechDraft } from './speech'
 import { decodeAutoSourceOrder, normalizeAutoSourceOrder, type AutoAiSource } from './ai/source-order'
 import type { PendingBatch } from './types'
+import { normalizeBudgetSettings, type BudgetSettings } from './budget'
 
 const KEYS = {
   openRouterKey: 'openrouter_api_key',
@@ -18,6 +19,7 @@ const KEYS = {
   paidFailureFallbackToFree: 'paid_failure_fallback_free',
   modelsCache: 'openrouter_models_cache',
   modelsCacheAt: 'openrouter_models_cache_at',
+  benchCache: 'openrouter_bench_cache',
   spreadsheetId: 'spreadsheet_id',
   spreadsheetUrl: 'spreadsheet_url',
   email: 'google_email',
@@ -26,6 +28,8 @@ const KEYS = {
   pendingBatches: 'pending_transaction_batches',
   speechDraft: 'pending_speech_draft',
   notificationAiFallback: 'notification_ai_fallback',
+  budgetSettings: 'monthly_budget_settings',
+  budgetAlertsSent: 'monthly_budget_alerts_sent',
 } as const
 
 async function get(key: string): Promise<string> {
@@ -98,6 +102,8 @@ export const storage = {
     await set(KEYS.modelsCache, json)
     await set(KEYS.modelsCacheAt, String(cachedAt))
   },
+  getBenchCache: () => get(KEYS.benchCache),
+  setBenchCache: (json: string) => set(KEYS.benchCache, json),
   getSpreadsheetId: () => get(KEYS.spreadsheetId),
   setSpreadsheetId: (value: string) => set(KEYS.spreadsheetId, value.trim()),
   getSpreadsheetUrl: () => get(KEYS.spreadsheetUrl),
@@ -122,6 +128,28 @@ export const storage = {
   getSpeechDraft,
   getNotificationAiFallback: async (): Promise<boolean> => (await get(KEYS.notificationAiFallback)) === '1',
   setNotificationAiFallback: (value: boolean) => set(KEYS.notificationAiFallback, value ? '1' : ''),
+  getBudgetSettings: async (): Promise<BudgetSettings> => {
+    const json = await get(KEYS.budgetSettings)
+    if (!json) return normalizeBudgetSettings(null)
+    try {
+      return normalizeBudgetSettings(JSON.parse(json))
+    } catch {
+      return normalizeBudgetSettings(null)
+    }
+  },
+  setBudgetSettings: (value: BudgetSettings) =>
+    set(KEYS.budgetSettings, JSON.stringify(normalizeBudgetSettings(value))),
+  getBudgetAlertsSent: async (): Promise<string[]> => {
+    const json = await get(KEYS.budgetAlertsSent)
+    if (!json) return []
+    try {
+      const ids: unknown = JSON.parse(json)
+      return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
+    } catch {
+      return []
+    }
+  },
+  setBudgetAlertsSent: (ids: string[]) => set(KEYS.budgetAlertsSent, ids.length ? JSON.stringify(ids) : ''),
   saveSpeechDraft: (draft: SpeechDraft) => set(KEYS.speechDraft, JSON.stringify(draft)),
   clearSpeechDraft: async (id: string) => {
     if ((await getSpeechDraft())?.id === id) await set(KEYS.speechDraft, '')

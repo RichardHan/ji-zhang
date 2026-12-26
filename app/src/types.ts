@@ -45,6 +45,8 @@ export interface ReviewSource {
   eventId?: string
   /** HH:MM (Taipei) of the charge when known. */
   time?: string
+  /** Token of the original receipt photo kept on the phone (拍照記帳). */
+  receipt?: string
 }
 
 /** One push notification folded into a pending record (several apps can announce one charge). */
@@ -74,6 +76,8 @@ export interface PendingBatch {
   time?: string
   /** Push notifications behind this record, earliest first (source 'notification' only). */
   notifications?: NotificationSeen[]
+  /** Token of the original receipt photo kept on the phone until this batch is confirmed or discarded. */
+  receipt?: string
   submitted?: true
 }
 

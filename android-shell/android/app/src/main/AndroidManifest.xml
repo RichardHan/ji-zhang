@@ -20,6 +20,9 @@
          不受限制 so One UI does not stop the listener. Sideloaded app, no Play policy. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- Monthly budget reminders (快到上限／超支), posted locally by BudgetAlertPlugin. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <queries>
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE" />

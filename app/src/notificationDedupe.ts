@@ -46,7 +46,7 @@ export function taipeiClock(epochMs: number): string {
 }
 
 // Wallet prefixes banks put in front of the shop name (e.g. "LINE Pay-範例茶舖").
-const WALLET_PREFIX = /^(?:linepay|line|街口支付|街口|jkopay|全支付|pxpay|悠遊付|icashpay|icash|applepay|googlepay|samsungpay|一卡通|ipass)/
+const WALLET_PREFIX = /^(?:linepay|line|街口支付|街口|jkopay|全支付|pxpay|悠遊付|icashpay|icash|applepay|googlepay|samsungpay|一卡通|ipassmoney|ipass|全盈pay|全盈|pluspay|pi拍錢包|拍錢包)/
 const PUNCTUATION = /[\s\-_*·•()（）「」『』【】\[\]'"“”‘’/\\|.,，。:：;；!！?？#&+@]/g
 
 export function normalizeMerchant(name: string): string {
