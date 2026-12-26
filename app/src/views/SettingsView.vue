@@ -343,6 +343,12 @@ async function onDownloadNano() {
     </div>
 
     <div class="card stack" style="margin-top: 16px">
+      <strong>每月預算</strong>
+      <p class="muted small">替分類設每月上限，快到門檻或超支時跳通知提醒。</p>
+      <router-link class="btn secondary" to="/budgets">設定每月預算</router-link>
+    </div>
+
+    <div class="card stack" style="margin-top: 16px">
       <strong>AI 來源</strong>
       <p class="muted small">
         「自動」會照你排的順序嘗試。手動選來源時不受排序影響。

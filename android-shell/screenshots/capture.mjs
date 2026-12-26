@@ -77,6 +77,7 @@ const headings = {
   '/mail': '匯入 Gmail 郵件', '/video': '影片記帳', '/location': '停留記帳建議',
   '/share': '分享進來的內容',
   '/notifications': '推播通知記帳',
+  '/budgets': '每月預算',
 }
 
 function snapshot() {
@@ -475,6 +476,9 @@ try {
   await click('上月')
   await shot('22-summary-empty', '月報，沒有支出', '/summary', '這個月還沒有支出。', '.page h3')
 
+  await go('/budgets')
+  await shot('22a-budgets', '每月預算，尚未設定', '/budgets', '還沒有設定預算。')
+
   await go('/invoice')
   await shot('23-invoice-input', '電子發票與收據匯入', '/invoice')
   await fill('#invoice-text', '商家：範例茶舖\n2026/11/28\n合計 120')
@@ -615,7 +619,7 @@ try {
   adb('shell', 'cmd', 'notification', 'disallow_listener', app + '/' + app + '.NotificationCaptureService')
 
   assert.deepEqual(await evaluate(() => window.galleryFixture.violations), [])
-  assert.equal(captures.length, 49)
+  assert.equal(captures.length, 50)
 } finally {
   socket.close()
 }

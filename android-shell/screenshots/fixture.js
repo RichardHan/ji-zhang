@@ -113,6 +113,9 @@
         // Payment-notification capture (#11): the real listener service and its on-device queue.
         // The harness posts a fabricated notification from the shell package.
         if (plugin === 'NotificationCapture') return native(plugin, method, options)
+        // Budget reminders: the page only reads the status. No budget is saved in the gallery, so a
+        // notification attempt (or a permission prompt) would be a bug and is denied below.
+        if (plugin === 'BudgetAlert' && method === 'getStatus') return { enabled: true, canAsk: false }
         // Original receipt photos: app-private files on the emulator only (fixture photos carry no original).
         if (plugin === 'ReceiptPhoto' && ['listReceipts', 'pruneReceipts', 'keepReceipt', 'discardReceipt', 'deleteReceipt'].includes(method)) {
           return native(plugin, method, options)
