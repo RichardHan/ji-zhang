@@ -526,7 +526,7 @@ try {
   deepLink('voice')
   await until('quick-entry dictation transcript', () => evaluate(() =>
     document.querySelector('#ai-transaction-input')?.value === '午餐 180'))
-  await shot('38-quick-voice', '桌面捷徑，錄音記帳', '/', '從桌面捷徑開啟錄音記帳', '#ai-transaction-input')
+  await shot('38-quick-voice', '桌面捷徑，語音一句話記帳', '/', '直接記這幾筆', '.quick-preview')
   await go('/review')
   const photoBatches = await evaluate(() => document.querySelectorAll('details').length)
   deepLink('photo')
