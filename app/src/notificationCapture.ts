@@ -108,7 +108,8 @@ export async function drainNotificationQueue(
       let { draft, notice } = parsed
       let foreign = parsed.foreign
       let modelUsed: string | undefined
-      if (!draft.amount && aiFallback) {
+      // A known foreign amount stays for the person to convert; the AI must not turn it into TWD.
+      if (!draft.amount && !foreign && aiFallback) {
         try {
           const result = await parseText(app.aiSettings(), [item.title, item.text].join('\n'))
           const first = result.transactions[0]
