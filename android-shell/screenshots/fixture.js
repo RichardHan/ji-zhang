@@ -102,6 +102,9 @@
         // Payment-notification capture (#11): the real listener service and its on-device queue.
         // The harness posts a fabricated notification from the shell package.
         if (plugin === 'NotificationCapture') return native(plugin, method, options)
+        // Budget reminders: the page only reads the status. No budget is saved in the gallery, so a
+        // notification attempt (or a permission prompt) would be a bug and is denied below.
+        if (plugin === 'BudgetAlert' && method === 'getStatus') return { enabled: true, canAsk: false }
         // The emulator is x86_64: report on-device AI as unavailable so every run is deterministic
         // and the native LiteRT-LM / AICore code is never started.
         if (plugin === 'LocalAi' && method === 'getStatus') {
