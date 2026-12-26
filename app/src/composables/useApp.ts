@@ -26,6 +26,8 @@ import {
 } from '../notificationDedupe'
 import { storage } from '../storage'
 import { checkBudgetAlerts } from '../budgetAlert'
+import { receiptArchive } from '../receiptArchive'
+import { batchIdOf } from '../csvExport'
 import { normalizeAutoSourceOrder, type AutoAiSource } from '../ai/source-order'
 import type {
   AiProviderId,
@@ -93,6 +95,8 @@ function createAppStore() {
   )
 
   const receiptPreviews = reactive(new Map<string, string>())
+  /** Confirmed batches whose original receipt photo is kept on this phone: batch id -> URL. */
+  const receiptFiles = reactive(new Map<string, string>())
   const queued = ref<PendingBatch[]>([])
   const reviewBusy = ref(false)
   const reviewError = ref('')
@@ -108,9 +112,24 @@ function createAppStore() {
 
   async function persistQueue(next: PendingBatch[]): Promise<void> {
     await storage.setPendingBatches(next)
+    const dropped = queued.value.filter((batch) => batch.receipt && !next.some((item) => item.receipt === batch.receipt))
     queued.value = next
     for (const id of receiptPreviews.keys()) {
       if (!next.some((batch) => batch.id === id)) receiptPreviews.delete(id)
+    }
+    // Discarded records lose their pending original; a confirmed one was moved before this.
+    for (const batch of dropped) void receiptArchive.discard(batch.receipt!).catch(() => undefined)
+  }
+
+  /** Reloads which confirmed records have an original photo, and pending photos after a restart. */
+  async function loadReceipts(): Promise<void> {
+    if (!receiptArchive.available) return
+    const { kept, pending } = await receiptArchive.list()
+    receiptFiles.clear()
+    for (const [id, url] of kept) receiptFiles.set(id, url)
+    for (const batch of queued.value) {
+      const url = batch.receipt ? pending.get(batch.receipt) : undefined
+      if (url && !receiptPreviews.has(batch.id)) receiptPreviews.set(batch.id, url)
     }
   }
 
@@ -165,7 +184,7 @@ function createAppStore() {
       if (queued.value.some(batch => batch.book === book && batch.id === id)) return id
       await persistQueue([
         ...queued.value,
-        { id, book, source: source.kind, notice: source.notice, mailDetail: source.mailDetail, invoiceNumber: source.invoiceNumber, modelUsed: source.modelUsed, drafts: drafts.map((draft) => ({ ...draft })) },
+        { id, book, source: source.kind, notice: source.notice, mailDetail: source.mailDetail, invoiceNumber: source.invoiceNumber, modelUsed: source.modelUsed, receipt: source.receipt, drafts: drafts.map((draft) => ({ ...draft })) },
       ])
       return id
     })
@@ -318,6 +337,12 @@ function createAppStore() {
     reviewError.value = pending.error
     if (!pending.error) queued.value = pending.batches
     state.ready = true
+    if (!pending.error && receiptArchive.available) {
+      // Drop originals left by records that no longer exist, then show the rest again.
+      void receiptArchive.prune(pending.batches.flatMap((batch) => batch.receipt ? [batch.receipt] : []))
+        .then(loadReceipts)
+        .catch(() => undefined)
+    }
 
     const signedIn = await isGoogleSignedIn()
     state.signedIn = signedIn
@@ -428,6 +453,14 @@ function createAppStore() {
       if (!batch.submitted) await replaceBatch(batch, { ...batch, submitted: true })
       const result = await commitTransactionBatch(state.spreadsheetId, batch)
       const warnings: string[] = []
+      if (batch.receipt) {
+        try {
+          const url = await receiptArchive.keep(batch.receipt, batch.id)
+          if (url) receiptFiles.set(batch.id, url)
+        } catch {
+          warnings.push('已入帳，但收據原圖沒有存好；這筆在明細不會有原圖。')
+        }
+      }
       try {
         await replaceBatch(pendingBatch(id))
       } catch {
@@ -464,6 +497,12 @@ function createAppStore() {
     try {
       await deleteTransaction(state.spreadsheetId, tx)
       await refreshTransactions()
+      // The photo belongs to the whole confirmation; remove it with the last row of that batch.
+      const batchId = batchIdOf(tx.id)
+      if (receiptFiles.has(batchId) && !state.transactions.some((item) => batchIdOf(item.id) === batchId)) {
+        receiptFiles.delete(batchId)
+        await receiptArchive.remove(batchId).catch(() => undefined)
+      }
     } catch (err) {
       state.error = err instanceof Error ? err.message : String(err)
       throw err
@@ -582,6 +621,8 @@ function createAppStore() {
     changeSheet,
     refreshTransactions,
     receiptPreviews,
+    receiptFiles,
+    loadReceipts,
     reviewBook,
     reviewBusy,
     reviewError,

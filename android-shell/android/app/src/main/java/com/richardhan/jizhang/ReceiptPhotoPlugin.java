@@ -1,6 +1,7 @@
 package com.richardhan.jizhang;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Parcelable;
@@ -31,8 +32,12 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
+import org.json.JSONException;
 
 @CapacitorPlugin(name = "ReceiptPhoto")
 public final class ReceiptPhotoPlugin extends Plugin {
@@ -297,10 +302,14 @@ public final class ReceiptPhotoPlugin extends Plugin {
                     return;
                 }
                 Bitmap bitmap = decode(uri);
+                // Keep the untouched photo bytes on the phone until the record is confirmed or
+                // discarded (see ReceiptArchive). A failure only means no original is kept.
+                String original = keepOriginal(uri);
                 ByteArrayOutputStream preview = new ByteArrayOutputStream();
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 78, preview);
                 JSObject response = new JSObject().put("preview", "data:image/jpeg;base64,"
                         + Base64.encodeToString(preview.toByteArray(), Base64.NO_WRAP));
+                if (original != null) response.put("original", original);
                 try (TextRecognizer recognizer = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build())) {
                     String text = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0))).getText();
                     response.put("text", text);
@@ -318,6 +327,158 @@ public final class ReceiptPhotoPlugin extends Plugin {
             } finally {
                 if (camera) captureFile().delete();
                 getActivity().runOnUiThread(() -> selecting = false);
+            }
+        });
+    }
+
+    private ReceiptArchive archive() {
+        return new ReceiptArchive(getContext().getFilesDir());
+    }
+
+    private String keepOriginal(Uri uri) {
+        String token = UUID.randomUUID().toString().replace("-", "");
+        try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {
+            return archive().savePending(token, in) ? token : null;
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Confirmed record: move its pending original to receipts/<id>.jpg. */
+    @PluginMethod
+    public void keepReceipt(PluginCall call) {
+        String token = call.getString("token", "");
+        String id = call.getString("id", "");
+        execute(() -> {
+            boolean kept = archive().keep(token, id);
+            JSObject result = new JSObject().put("kept", kept);
+            if (kept) result.put("path", archive().keptFile(id).getAbsolutePath());
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void discardReceipt(PluginCall call) {
+        String token = call.getString("token", "");
+        execute(() -> call.resolve(new JSObject().put("removed", archive().discard(token))));
+    }
+
+    @PluginMethod
+    public void deleteReceipt(PluginCall call) {
+        String id = call.getString("id", "");
+        execute(() -> call.resolve(new JSObject().put("removed", archive().delete(id))));
+    }
+
+    @PluginMethod
+    public void listReceipts(PluginCall call) {
+        execute(() -> {
+            ReceiptArchive archive = archive();
+            JSArray kept = new JSArray();
+            for (String id : archive.keptIds()) {
+                kept.put(new JSObject().put("id", id).put("path", archive.keptFile(id).getAbsolutePath()));
+            }
+            JSArray pending = new JSArray();
+            for (String token : archive.pendingTokens()) {
+                pending.put(new JSObject().put("token", token).put("path", archive.pendingFile(token).getAbsolutePath()));
+            }
+            call.resolve(new JSObject().put("kept", kept).put("pending", pending));
+        });
+    }
+
+    /** Removes pending originals that no longer belong to a record waiting for review. */
+    @PluginMethod
+    public void pruneReceipts(PluginCall call) {
+        JSArray keep = call.getArray("keep", new JSArray());
+        List<String> tokens = new ArrayList<>();
+        try {
+            for (int i = 0; i < keep.length(); i++) tokens.add(keep.getString(i));
+        } catch (JSONException e) {
+            call.reject("待確認清單格式錯誤。");
+            return;
+        }
+        execute(() -> call.resolve(new JSObject().put("removed", archive().prune(tokens))));
+    }
+
+    /**
+     * CSV export. mode "share" (default) opens the Android share sheet (Drive, Gmail, LINE…);
+     * mode "save" opens the system file picker so the user chooses where to save it.
+     * The text is first written to cache/exports and dropped from the call, so a large export
+     * is never kept in the activity's saved state while the picker is open.
+     */
+    @PluginMethod
+    public void exportCsv(PluginCall call) {
+        String csv = call.getString("csv", "");
+        String fileName = CsvFiles.safeFileName(call.getString("fileName", ""));
+        boolean save = "save".equals(call.getString("mode", "share"));
+        call.getData().remove("csv");
+        if (csv.isEmpty() || csv.length() > 20 * 1024 * 1024) {
+            call.reject("沒有可匯出的記錄。");
+            return;
+        }
+        execute(() -> {
+            final File dir = exportDir();
+            final File file = new File(dir, fileName);
+            try {
+                if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException();
+                File[] old = dir.listFiles();
+                if (old != null) for (File f : old) f.delete();
+                try (FileOutputStream out = new FileOutputStream(file)) {
+                    out.write(csv.getBytes(StandardCharsets.UTF_8));
+                }
+            } catch (IOException | RuntimeException e) {
+                call.reject("無法建立 CSV 檔案。");
+                return;
+            }
+            getActivity().runOnUiThread(() -> {
+                try {
+                    if (save) {
+                        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                                .addCategory(Intent.CATEGORY_OPENABLE)
+                                .setType("text/csv")
+                                .putExtra(Intent.EXTRA_TITLE, fileName);
+                        startActivityForResult(call, intent, "onCsvSaved");
+                        return;
+                    }
+                    Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", file);
+                    Intent send = new Intent(Intent.ACTION_SEND)
+                            .setType("text/csv")
+                            .putExtra(Intent.EXTRA_STREAM, uri)
+                            .putExtra(Intent.EXTRA_SUBJECT, fileName)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    send.setClipData(ClipData.newRawUri(fileName, uri));
+                    getActivity().startActivity(Intent.createChooser(send, "匯出 CSV"));
+                    call.resolve(new JSObject().put("shared", true));
+                } catch (RuntimeException e) {
+                    call.reject(save ? "無法開啟檔案儲存畫面，請改用「分享 CSV」。" : "找不到可以接收 CSV 的 App，請改用「存到手機」。");
+                }
+            });
+        });
+    }
+
+    private File exportDir() {
+        return new File(getContext().getCacheDir(), "exports");
+    }
+
+    @ActivityCallback
+    private void onCsvSaved(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        Uri uri = data == null ? null : data.getData();
+        if (result.getResultCode() != Activity.RESULT_OK || uri == null) {
+            call.resolve(new JSObject().put("saved", false));
+            return;
+        }
+        File file = new File(exportDir(), CsvFiles.safeFileName(call.getString("fileName", "")));
+        execute(() -> {
+            try (InputStream in = new java.io.FileInputStream(file);
+                 OutputStream out = getContext().getContentResolver().openOutputStream(uri, "wt")) {
+                if (out == null) throw new IOException();
+                byte[] chunk = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(chunk)) != -1) out.write(chunk, 0, n);
+                call.resolve(new JSObject().put("saved", true));
+            } catch (IOException | RuntimeException e) {
+                call.reject("無法寫入選擇的位置，請換一個資料夾再試。");
             }
         });
     }

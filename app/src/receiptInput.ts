@@ -12,8 +12,15 @@ export const sharedImages = shallowRef<ImageShare>()
 export const sharedMail = shallowRef<InvoiceShare>()
 export const nativeReceipts = Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('ReceiptPhoto')
 export const receiptPlugin = registerPlugin<{
-  select(options: { camera: boolean }): Promise<{ preview?: string; text?: string } | undefined>
+  /** original: token of the untouched photo kept on the phone until the record is confirmed or discarded. */
+  select(options: { camera: boolean }): Promise<{ preview?: string; text?: string; original?: string } | undefined>
   select(options: { invoice: true; camera: boolean }): Promise<InvoiceInput | undefined>
+  keepReceipt(options: { token: string; id: string }): Promise<{ kept: boolean; path?: string }>
+  discardReceipt(options: { token: string }): Promise<{ removed: boolean }>
+  deleteReceipt(options: { id: string }): Promise<{ removed: boolean }>
+  listReceipts(): Promise<{ kept: { id: string; path: string }[]; pending: { token: string; path: string }[] }>
+  pruneReceipts(options: { keep: string[] }): Promise<{ removed: number }>
+  exportCsv(options: { csv: string; fileName: string; mode: 'share' | 'save' }): Promise<{ shared?: boolean; saved?: boolean }>
   readMailAttachment(options: { data: string; mimeType: string }): Promise<InvoiceInput>
   addListener(name: 'sharedInvoice', callback: (share: InvoiceShare) => void): Promise<PluginListenerHandle>
   addListener(name: 'sharedImages', callback: (share: ImageShare) => void): Promise<PluginListenerHandle>

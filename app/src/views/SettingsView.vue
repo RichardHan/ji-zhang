@@ -14,6 +14,7 @@ import {
   type LocalAiStatus,
 } from '../ai'
 import type { AiProviderId, LocalModelId, ModelSelectionMode } from '../types'
+import { getBenchRanking } from '../ai/bench-ranking'
 import { AUTO_SOURCE_LABELS, DEFAULT_AUTO_SOURCE_ORDER } from '../ai/source-order'
 
 const { state, reviewBusy, saveSettings, signOut, disconnectSheet, changeSheet, configError } = useApp()
@@ -62,6 +63,8 @@ const saved = ref(false)
 const catalog = ref<CatalogModel[]>([])
 const catalogError = ref('')
 const catalogLoading = ref(false)
+/** Taipei time of the bench ranking in use, or '' when none is available. */
+const benchUpdatedAt = ref('')
 const localStatus = ref<LocalAiStatus | null>(null)
 const localBusy = ref(false)
 const nanoBusy = ref(false)
@@ -93,7 +96,13 @@ function formatBytes(bytes: number): string {
   return `${mb.toFixed(0)} MB`
 }
 
+async function loadBench(force = false) {
+  const ranking = await getBenchRanking({ force })
+  benchUpdatedAt.value = ranking ? ranking.generatedAtTaipei || new Date(ranking.generatedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }) : ''
+}
+
 async function loadCatalog(force = false) {
+  void loadBench(force)
   catalogLoading.value = true
   catalogError.value = ''
   try {
@@ -454,7 +463,7 @@ async function onDownloadNano() {
         </div>
       </div>
       <p v-if="textMode === 'auto-free'" class="muted small">
-        會向 OpenRouter 取模型清單（快取 24 小時），篩出免費模型後自動挑選；遇到錯誤或速率限制會改試下一個免費模型。
+        會向 OpenRouter 取模型清單（快取 24 小時），篩出免費模型後自動挑選：先用每小時實測跑分表現好的模型，再用內建清單，實測幾乎都失敗的放最後；遇到錯誤或速率限制會改試下一個免費模型。
       </p>
       <ModelPicker
         v-else
@@ -473,7 +482,7 @@ async function onDownloadNano() {
         </div>
       </div>
       <p v-if="visionMode === 'auto-free'" class="muted small">
-        只會從支援圖片輸入的免費模型裡自動挑；失敗或被限速時改試下一個。
+        只會從支援圖片輸入的免費模型裡自動挑，一樣參考跑分排行；失敗或被限速時改試下一個。
       </p>
       <ModelPicker
         v-else
@@ -483,6 +492,9 @@ async function onDownloadNano() {
         :loading="catalogLoading"
         :error="catalogError"
       />
+      <p v-if="textMode === 'auto-free' || visionMode === 'auto-free'" class="muted small">
+        {{ benchUpdatedAt ? `跑分排行更新於 ${benchUpdatedAt}（台灣時間）` : '目前拿不到最近 3 天的跑分排行，照內建清單挑選。' }}
+      </p>
 
       <label class="check-row">
         <input v-model="paidFailureFallbackToFree" type="checkbox" />

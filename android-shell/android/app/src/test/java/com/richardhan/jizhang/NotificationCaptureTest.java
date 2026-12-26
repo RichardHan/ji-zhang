@@ -60,6 +60,20 @@ public class NotificationCaptureTest {
     }
 
     @Test
+    public void foreignSymbolsAndBareLabelledAmountsCountAsMoney() {
+        // Google Wallet abroad prints only the local symbol; these used to be dropped as "no-money".
+        for (String text : new String[] {"¥1,200，使用 Visa •••• 0000 付款", "JP¥1,200", "€12.50", "£5.20", "₩15,000",
+                "฿250", "HK$88.00", "S$9.90", "消費1,200円", "消費 35.5 USD", "海外消費港幣 88", "付款金額：120", "付款金額 1,280"}) {
+            assertNull(text, reject("com.jkos.app", "Wallet", NotificationCapture.normalize(text)));
+        }
+        // Fullwidth ￥ becomes ¥ after normalisation.
+        assertNull(reject("com.jkos.app", "Wallet", NotificationCapture.normalize("￥１,２００")));
+        // Card digits and plain words are still not money.
+        assertEquals("no-money", reject("com.jkos.app", "街口支付", "使用 Visa 0000 綁定成功"));
+        assertEquals("no-money", reject("com.jkos.app", "街口支付", "歐洲旅遊季開跑，快來看看"));
+    }
+
+    @Test
     public void textIsNormalisedAndCapped() {
         assertEquals("付款 NT$95\n範例咖啡", NotificationCapture.normalize("  付款\u3000ＮＴ＄９５ \n\n  範例咖啡  "));
         assertEquals("", NotificationCapture.normalize(null));
