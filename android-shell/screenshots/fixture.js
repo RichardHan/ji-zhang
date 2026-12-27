@@ -33,6 +33,8 @@
     const req = new Request(resource, init)
     const url = new URL(req.url)
     if (url.origin === location.origin) return localFetch(resource, init)
+    // The AI image resize reads the screenshot's own data: URL (no network).
+    if (url.protocol === 'data:' && req.method === 'GET') return localFetch(resource, init)
     const path = decodeURIComponent(url.pathname)
     if (url.origin === 'https://sheets.googleapis.com' && req.method === 'GET') {
       const sheet = '/v4/spreadsheets/' + book
