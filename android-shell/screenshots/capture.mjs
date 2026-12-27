@@ -562,15 +562,13 @@ try {
     const found = rows.match(/_id=(\d+)/)
     return found && 'content://media/external/images/media/' + found[1]
   })
+  // 分享截圖自動記帳: a shared screenshot is read right away (AI when ready, else on-device OCR)
+  // and lands in 待確認 prefilled, without a tap on the share screen.
+  const reviewBatches = await evaluate(() => location.hash === '#/review' ? document.querySelectorAll('details').length : 0)
   send('image/png', '--grant-read-uri-permission', '--eu', 'android.intent.extra.STREAM', imageUri)
-  await until('shared image on the share screen', () => evaluate(() =>
-    location.hash === '#/share' && document.querySelectorAll('img.receipt-thumb').length === 1))
-  await shot('43-share-image', '分享選單，截圖或照片', '/share', '用裝置 OCR 讀取（不上傳）', 'img.receipt-thumb')
-  const reviewBatches = await evaluate(() => document.querySelectorAll('details').length)
-  await click('用裝置 OCR 讀取（不上傳）')
-  await until('shared image in review', () => evaluate(count =>
+  await until('shared screenshot read into review', () => evaluate(count =>
     location.hash === '#/review' && document.querySelectorAll('details').length > count, reviewBatches))
-  await shot('44-share-image-review', '分享的圖片，OCR 後核對', '/review', '核對收據照片', 'section:last-of-type .tx-item')
+  await shot('43-share-image', '分享截圖，自動讀進待確認', '/review', '核對收據照片', 'section:last-of-type .tx-item')
 
   send('text/plain', '--es', 'android.intent.extra.TEXT', "'商家：範例書店\n2026/11/28\n合計 350'")
   await shot('45-share-receipt', '分享收據文字，直接進入發票匯入', '/invoice', '發票號碼（一般收據可留白）', '#invoice-number')
@@ -619,7 +617,7 @@ try {
   adb('shell', 'cmd', 'notification', 'disallow_listener', app + '/' + app + '.NotificationCaptureService')
 
   assert.deepEqual(await evaluate(() => window.galleryFixture.violations), [])
-  assert.equal(captures.length, 50)
+  assert.equal(captures.length, 49)
 } finally {
   socket.close()
 }

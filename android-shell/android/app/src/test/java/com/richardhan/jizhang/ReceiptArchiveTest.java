@@ -87,4 +87,17 @@ public class ReceiptArchiveTest {
         assertTrue(archive.keptIds().isEmpty());
         assertFalse(archive.delete("../batch9"));
     }
+
+    @Test
+    public void pruneLeavesFreshSharedScreenshotsAlone() throws IOException {
+        ReceiptArchive archive = new ReceiptArchive(tmp.newFolder());
+        assertTrue(archive.savePending("old", bytes(5)));
+        assertTrue(archive.savePending("fresh", bytes(5)));
+        long now = System.currentTimeMillis();
+        assertTrue(archive.pendingFile("old").setLastModified(now - 11L * 60 * 1000));
+        assertEquals(1, archive.prune(Collections.<String>emptyList(), ShareEntry.PENDING_GRACE_MS, now));
+        assertEquals(Collections.singletonList("fresh"), archive.pendingTokens());
+        assertEquals(1, archive.prune(Collections.<String>emptyList()));
+        assertTrue(archive.pendingTokens().isEmpty());
+    }
 }

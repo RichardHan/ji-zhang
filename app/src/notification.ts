@@ -285,6 +285,16 @@ function account(text: string, kind: NotificationAppKind | undefined): string {
   return ''
 }
 
+/** Category from the shop name (same hints as push notifications); 「其他」 when unknown. */
+export function guessCategory(merchant: string, type: DraftTransaction['type'] = '支出'): string {
+  return category(merchant, type)
+}
+
+/** 信用卡 / 行動支付 / 轉帳 from the words, or '' (same rules as push notifications). */
+export function guessAccount(text: string, wallet = false): string {
+  return account(text, wallet ? 'payment' : undefined)
+}
+
 const TRANSIT = /捷運|公車|客運|台鐵|臺鐵|高鐵|輕軌|乘車|搭乘|進站|出站|車資|YouBike/i
 
 /**

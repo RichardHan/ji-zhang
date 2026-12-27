@@ -78,6 +78,8 @@ export interface PendingBatch {
   notifications?: NotificationSeen[]
   /** Token of the original receipt photo kept on the phone until this batch is confirmed or discarded. */
   receipt?: string
+  /** SHA-256 of screenshots folded into this record (分享截圖), so sharing one again adds nothing. */
+  screenshots?: string[]
   submitted?: true
 }
 

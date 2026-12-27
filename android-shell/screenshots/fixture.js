@@ -33,6 +33,8 @@
     const req = new Request(resource, init)
     const url = new URL(req.url)
     if (url.origin === location.origin) return localFetch(resource, init)
+    // The AI image resize reads the screenshot's own data: URL (no network).
+    if (url.protocol === 'data:' && req.method === 'GET') return localFetch(resource, init)
     const path = decodeURIComponent(url.pathname)
     if (url.origin === 'https://sheets.googleapis.com' && req.method === 'GET') {
       const sheet = '/v4/spreadsheets/' + book
@@ -63,7 +65,13 @@
     }
     if (url.origin === 'https://openrouter.ai' && path === '/api/v1/chat/completions' && req.method === 'POST') {
       const { messages } = await req.json()
-      const result = messages.at(-1).content.includes('午餐 180')
+      const content = messages.at(-1).content
+      // A shared screenshot (vision request): the fabricated tea-shop receipt fixture.
+      if (Array.isArray(content) && content.some(part => part.type === 'image_url')) {
+        return Response.json({ choices: [{ message: { content: JSON.stringify({ transactions: [
+          { date: '2026-11-28', note: 'SAMPLE TEA SHOP', amount: 120, category: '餐飲', account: '行動支付' }] }) } }] })
+      }
+      const result = content.includes('午餐 180')
         ? JSON.stringify({ transactions: [{ date, note: '範例語音午餐', amount: 180, category: '餐飲' }] })
         : '範例觀察：這個月的主要支出是餐飲與交通。'
       return Response.json({ choices: [{ message: { content: result } }] })

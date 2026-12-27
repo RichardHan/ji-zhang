@@ -106,6 +106,15 @@ final class ReceiptArchive {
 
     /** Deletes pending photos whose record no longer exists (e.g. the app was killed mid-review). */
     int prune(Collection<String> keepTokens) {
+        return prune(keepTokens, 0L, System.currentTimeMillis());
+    }
+
+    /**
+     * Like {@link #prune(Collection)}, but leaves files younger than {@code minAgeMs} alone: a
+     * screenshot shared on a cold start is saved here while the web app is still loading its
+     * queue, before the record that will own it exists.
+     */
+    int prune(Collection<String> keepTokens, long minAgeMs, long nowMs) {
         Set<String> keep = new HashSet<>(keepTokens);
         int removed = 0;
         File[] files = pendingDir().listFiles();
@@ -113,6 +122,7 @@ final class ReceiptArchive {
         for (File file : files) {
             String name = file.getName();
             String token = name.endsWith(SUFFIX) ? name.substring(0, name.length() - SUFFIX.length()) : null;
+            if (minAgeMs > 0 && nowMs - file.lastModified() < minAgeMs) continue;
             if ((token == null || !keep.contains(token)) && file.delete()) removed++;
         }
         return removed;

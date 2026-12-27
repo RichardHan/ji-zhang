@@ -5,7 +5,8 @@ import type { InvoiceInput } from './invoice'
 export interface InvoiceShare { mail?: boolean; eml?: string; subject?: string; text?: string; error?: string }
 export const sharedInvoice = shallowRef<InvoiceShare>()
 // Share sheet (#13): free-form text that is neither a mail nor a receipt, and screenshots/photos.
-export interface SharedImage { preview?: string; text?: string; error?: string }
+/** original: token of the untouched image kept on the phone; sha256: hash of the shared file. */
+export interface SharedImage { preview?: string; text?: string; error?: string; original?: string; sha256?: string }
 export interface ImageShare { images: SharedImage[]; skipped?: number }
 export const sharedText = shallowRef<InvoiceShare>()
 export const sharedImages = shallowRef<ImageShare>()
