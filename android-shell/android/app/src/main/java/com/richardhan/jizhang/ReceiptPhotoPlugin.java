@@ -159,6 +159,8 @@ public final class ReceiptPhotoPlugin extends Plugin {
                     out.write(chunk, 0, n);
                 }
             }
+            // Same screenshot shared twice -> same hash -> the web app adds nothing the 2nd time.
+            item.put("sha256", sha256(file));
             Bitmap bitmap = decode(Uri.fromFile(file));
             try {
                 float scale = ShareEntry.previewScale(bitmap.getWidth(), bitmap.getHeight(), ShareEntry.PREVIEW_MAX_SIDE);
@@ -182,12 +184,32 @@ public final class ReceiptPhotoPlugin extends Plugin {
             } finally {
                 bitmap.recycle();
             }
+            // Keep the untouched image like 拍照記帳 until the record is confirmed or discarded.
+            // A failure only means no original is kept.
+            String token = UUID.randomUUID().toString().replace("-", "");
+            try (InputStream in = new java.io.FileInputStream(file)) {
+                if (archive().savePending(token, in)) item.put("original", token);
+            } catch (IOException | RuntimeException e) {
+                // no original
+            }
         } catch (IOException | RuntimeException | OutOfMemoryError e) {
             item = new JSObject().put("error", "無法讀取這張圖片，請改選其他圖片或截圖。");
         } finally {
             if (file != null) file.delete();
         }
         return item;
+    }
+
+    private static String sha256(File file) throws IOException {
+        try (InputStream in = new java.io.FileInputStream(file)) {
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] chunk = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(chunk)) != -1) digest.update(chunk, 0, n);
+            return ShareEntry.hex(digest.digest());
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IOException(e);
+        }
     }
 
     @PluginMethod
@@ -396,7 +418,8 @@ public final class ReceiptPhotoPlugin extends Plugin {
             call.reject("待確認清單格式錯誤。");
             return;
         }
-        execute(() -> call.resolve(new JSObject().put("removed", archive().prune(tokens))));
+        execute(() -> call.resolve(new JSObject().put("removed",
+                archive().prune(tokens, ShareEntry.PENDING_GRACE_MS, System.currentTimeMillis()))));
     }
 
     /**

@@ -18,6 +18,7 @@ import {
   updateTransaction,
 } from '../google/sheets'
 import { missingDraftFields } from '../review'
+import { planScreenshot } from '../screenshot'
 import {
   notificationSourcesDetail,
   planNotification,
@@ -238,6 +239,73 @@ function createAppStore() {
         },
       ])
       return 'added'
+    })
+  }
+
+  /**
+   * Stage what one shared screenshot read as (分享截圖自動記帳). The same screenshot shared again
+   * adds nothing; a charge already captured from a push notification gets the screenshot folded
+   * into that record (see screenshot.ts planScreenshot); anything uncertain is its own record
+   * with a notice. The original image follows the record like 拍照記帳.
+   */
+  async function stageScreenshot(
+    drafts: DraftTransaction[],
+    extra: { notices?: (string | undefined)[]; modelUsed?: string; receipt?: string; sha256?: string },
+    book = reviewBook.value,
+  ): Promise<{ result: 'added' | 'merged' | 'repeat'; id: string }> {
+    // A failed import keeps its original for a retry; app start prunes the ones never staged.
+    const discardOriginal = () => { if (extra.receipt) void receiptArchive.discard(extra.receipt).catch(() => undefined) }
+    return changeQueue(book, async (book) => {
+      if (!drafts.length) throw new Error('這張截圖沒有讀到交易。')
+      const sha = extra.sha256 && /^[0-9a-f]{64}$/.test(extra.sha256) ? extra.sha256 : undefined
+      const id = sha ? await sourceBatchId('photo', 'screenshot:' + sha) : crypto.randomUUID().replaceAll('-', '')
+      const mine = queued.value.filter(batch => batch.book === book)
+      const folded = sha ? mine.find(batch => batch.id === id || batch.screenshots?.includes(sha)) : undefined
+      if (folded) {
+        discardOriginal()
+        return { result: 'repeat' as const, id: folded.id }
+      }
+      if (sha) {
+        const duplicate = await invoiceDuplicate(id, book, '這張截圖')
+        if (duplicate) throw new Error(duplicate)
+      }
+      const notices = (extra.notices ?? []).map(item => item ?? '')
+      if (drafts.length === 1) {
+        const plan = planScreenshot(drafts[0], mine, reviewTransactions.value)
+        if (plan.action === 'merge') {
+          const target = mine.find(batch => batch.id === plan.batchId)!
+          const before = target.notice ?? ''
+          const rest = (plan.draft.note ? before.replace(/沒有讀到商家，請補上備註。\s*/, '') : before).trim()
+          const notice = ['已把分享的截圖合併到這筆推播記錄（同一天、同金額）。', rest].filter(Boolean).join('\n')
+          const keepOriginal = !target.receipt && extra.receipt
+          if (!keepOriginal) discardOriginal()
+          await replaceBatch(target, {
+            ...target,
+            drafts: [{ ...plan.draft }],
+            notice,
+            receipt: target.receipt ?? extra.receipt,
+            screenshots: sha ? [...(target.screenshots ?? []), sha] : target.screenshots,
+          })
+          return { result: 'merged' as const, id: target.id }
+        }
+        if (plan.notice) notices.push(plan.notice)
+      } else {
+        for (const draft of drafts) {
+          const plan = planScreenshot(draft, mine, reviewTransactions.value)
+          if (plan.action === 'new' && plan.notice) notices.push(plan.notice)
+          else if (plan.action === 'merge') notices.push('「' + (draft.note || draft.amount) + '」可能已有推播記錄，若重複請刪掉這一列。')
+        }
+      }
+      const notice = [...new Set(notices.filter(Boolean))].join('\n')
+      await persistQueue([
+        ...queued.value,
+        {
+          id, book, source: 'photo', drafts: drafts.map(draft => ({ ...draft })),
+          notice: notice || undefined, modelUsed: extra.modelUsed, receipt: extra.receipt,
+          screenshots: sha ? [sha] : undefined,
+        },
+      ])
+      return { result: 'added' as const, id }
     })
   }
 
@@ -631,6 +699,7 @@ function createAppStore() {
     checkInvoiceImport,
     stageDrafts,
     stageNotification,
+    stageScreenshot,
     editPendingDraft,
     discardPendingBatch,
     confirmPendingBatch,

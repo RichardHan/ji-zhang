@@ -97,7 +97,8 @@ function betterAccount(a: string, b: string): string {
   return rank(b) < rank(a) ? b : a
 }
 
-function mergedDraft(current: DraftTransaction, incoming: DraftTransaction): DraftTransaction {
+/** One charge seen twice: keep the fuller shop name, the more specific account and a real category. */
+export function mergedDraft(current: DraftTransaction, incoming: DraftTransaction): DraftTransaction {
   return {
     ...current,
     note: fullerMerchant(current.note, incoming.note),

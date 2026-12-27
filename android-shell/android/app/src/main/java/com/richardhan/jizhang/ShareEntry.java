@@ -17,7 +17,17 @@ final class ShareEntry {
     /** Longest side of the preview sent to the web app (OCR still runs on the 2400 px bitmap). */
     static final int PREVIEW_MAX_SIDE = 1600;
 
+    /** Pending originals this young are never pruned (a shared screenshot not staged yet). */
+    static final long PENDING_GRACE_MS = 10L * 60 * 1000;
+
     private ShareEntry() {}
+
+    /** Lower-case hex, as the web app expects for screenshot hashes. */
+    static String hex(byte[] bytes) {
+        StringBuilder out = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) out.append(String.format(Locale.ROOT, "%02x", b & 0xff));
+        return out.toString();
+    }
 
     static boolean isShareAction(String action) {
         return Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action);

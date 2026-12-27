@@ -50,4 +50,10 @@ public class ShareEntryTest {
         assertEquals(0.4f, ShareEntry.previewScale(1080, 4000, 1600), 0.0001f);
         assertEquals(1f, ShareEntry.previewScale(0, 0, 1600), 0f);
     }
+
+    @Test
+    public void hashesAreLowerCaseHex() {
+        assertEquals("00ff10", ShareEntry.hex(new byte[] {0, (byte) 0xff, 0x10}));
+        assertEquals("", ShareEntry.hex(new byte[0]));
+    }
 }
