@@ -3,7 +3,7 @@ import type { PluginListenerHandle } from '@capacitor/core'
 import { App as CapacitorApp } from '@capacitor/app'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useApp } from '../composables/useApp'
-import { PRESET_NOTIFICATION_APPS, packageAllowed, BLOCKED_NOTIFICATION_PACKAGES } from '../notification'
+import { PRESET_NOTIFICATION_APPS, packageAllowed, BLOCKED_NOTIFICATION_PACKAGES, bulkSelectPackages } from '../notification'
 import {
   canCaptureNotifications,
   captureStatus,
@@ -73,6 +73,24 @@ function togglePackage(id: string, on: boolean) {
   if (on) packages.add(id)
   else packages.delete(id)
   return save(status.value?.enabled ?? false, [...packages])
+}
+
+type Group = (typeof groups)[number]
+
+const groupIds = (group: Group) => group.apps.map((item) => item.packageName)
+// "全選" targets the installed apps of the group; with none installed it covers the whole group.
+function selectTargets(group: Group) {
+  const ids = groupIds(group)
+  const present = ids.filter((id) => installed.value.has(id))
+  return present.length ? present : ids
+}
+const selectLabel = (group: Group) => (groupIds(group).some((id) => installed.value.has(id)) ? '全選已安裝' : '全選')
+const allSelected = (group: Group) => selectTargets(group).every((id) => selected.value.has(id))
+const noneSelected = (group: Group) => !groupIds(group).some((id) => selected.value.has(id))
+
+function bulkToggle(group: Group, on: boolean) {
+  const packages = bulkSelectPackages(status.value?.packages ?? [], groupIds(group), status.value?.installed ?? [], on)
+  return save(status.value?.enabled ?? false, packages)
 }
 
 function addCustom() {
@@ -174,7 +192,13 @@ onUnmounted(() => {
       </div>
 
       <div v-for="group in groups" :key="group.title" class="card stack" :aria-label="group.title">
-        <strong>{{ group.title }}</strong>
+        <div class="row space group-head">
+          <strong>{{ group.title }}</strong>
+          <div class="row group-actions">
+            <button type="button" class="btn ghost mini" :disabled="busy || allSelected(group)" @click="bulkToggle(group, true)">{{ selectLabel(group) }}</button>
+            <button type="button" class="btn ghost mini" :disabled="busy || noneSelected(group)" @click="bulkToggle(group, false)">全不選</button>
+          </div>
+        </div>
         <label v-for="item in group.apps" :key="item.packageName" class="check-row">
           <input type="checkbox" :checked="selected.has(item.packageName)" :disabled="busy" @change="togglePackage(item.packageName, ($event.target as HTMLInputElement).checked)" />
           <span>{{ item.label }} <small v-if="installed.has(item.packageName)" class="muted">已安裝</small></span>
@@ -223,4 +247,7 @@ onUnmounted(() => {
 .page { gap: 16px; }
 .page-sub, .banner { margin: 0; }
 .status-list, .steps { margin: 0; padding-inline-start: 20px; }
+.group-head { flex-wrap: wrap; }
+.group-actions { gap: 8px; }
+.btn.mini { min-height: 36px; padding: 0 12px; border-radius: 10px; font-size: 0.85rem; }
 </style>
