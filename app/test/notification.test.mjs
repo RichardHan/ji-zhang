@@ -255,3 +255,18 @@ test('cross-channel duplicate key ignores merchant spelling', () => {
   assert.notEqual(n.sameChargeKey(push), n.sameChargeKey({ ...invoice, amount: 86 }))
   assert.equal(n.sameChargeKey({ ...invoice, amount: 0 }), '')
 })
+
+test('bulk select adds only installed apps of the group and keeps others', () => {
+  const group = ['a.pay', 'b.pay', 'c.pay']
+  const result = n.bulkSelectPackages(['x.bank', 'a.pay', 'com.custom.app'], group, ['b.pay', 'a.pay', 'x.bank'], true)
+  assert.deepEqual(result, ['x.bank', 'a.pay', 'com.custom.app', 'b.pay'])
+})
+
+test('bulk select falls back to the whole group when none is installed', () => {
+  assert.deepEqual(n.bulkSelectPackages([], ['a.pay', 'b.pay'], [], true), ['a.pay', 'b.pay'])
+})
+
+test('bulk clear removes the whole group, installed or not, and nothing else', () => {
+  const result = n.bulkSelectPackages(['a.pay', 'x.bank', 'c.pay', 'com.custom.app'], ['a.pay', 'b.pay', 'c.pay'], ['a.pay'], false)
+  assert.deepEqual(result, ['x.bank', 'com.custom.app'])
+})

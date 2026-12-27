@@ -60,6 +60,24 @@ export function packageAllowed(packageName: string): boolean {
     && packageName !== 'com.richardhan.jizhang'
 }
 
+/**
+ * Select-all / clear-all for one group of preset apps on the settings page.
+ * Select-all adds the group's installed apps (all of the group when none is
+ * known to be installed); clear-all removes every app of the group.
+ * Apps outside the group, including custom package names, are left alone.
+ */
+export function bulkSelectPackages(current: readonly string[], group: readonly string[], installed: readonly string[], on: boolean): string[] {
+  const next = new Set(current)
+  if (!on) {
+    for (const id of group) next.delete(id)
+    return [...next]
+  }
+  const have = new Set(installed)
+  const present = group.filter((id) => have.has(id))
+  for (const id of present.length ? present : group) next.add(id)
+  return [...next]
+}
+
 export interface CapturedNotification {
   /** Stable per notification (native SHA-256 of package, text and posting minute). */
   id: string
