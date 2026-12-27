@@ -42,7 +42,7 @@ The app is also a share target: `ACTION_SEND` of text or `.eml` and `ACTION_SEND
 harness sends the same intents another app would (`am start -a android.intent.action.SEND`):
 free-form text (`41-share-text`, `42-share-text-review`), a fabricated receipt PNG
 (`share-fixture-receipt.png`, pushed to the emulator's Pictures folder and shared as a
-`content://media/...` URI; `43-share-image`, `44-share-image-review`) and receipt text that goes
+`content://media/...` URI and read straight into 待確認, `43-share-image`) and receipt text that goes
 straight to the invoice import (`45-share-receipt`). The image goes through the real native
 copy, downscale and on-device OCR; the AI call is answered by the fixture. Warm start only.
 
