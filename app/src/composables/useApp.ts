@@ -3,6 +3,7 @@ import { currentMonth, monthKey } from '../dates'
 import {
   googleConfigError,
   isGoogleSignedIn,
+  restoreGoogleSession,
   signInWithGoogle,
   signOutGoogle,
 } from '../google/auth'
@@ -11,6 +12,7 @@ import {
   createSpreadsheet,
   deleteTransaction,
   ensureSheet,
+  findPreviousSpreadsheet,
   listTransactions,
   hasTransactionBatch,
   parseSpreadsheetId,
@@ -412,8 +414,11 @@ function createAppStore() {
         .catch(() => undefined)
     }
 
-    const signedIn = await isGoogleSignedIn()
+    // With a cached account, renew the session silently (see restoreGoogleSession); asking
+    // isLoggedIn() first would log out an expired session and block silent sign-in.
+    const signedIn = email ? (await restoreGoogleSession()) !== 'signed-out' : await isGoogleSignedIn()
     state.signedIn = signedIn
+    if (signedIn && !state.spreadsheetId) await reconnectPreviousBook()
     if (signedIn && state.spreadsheetId) {
       try {
         await refreshTransactions()
@@ -426,12 +431,35 @@ function createAppStore() {
     }
   }
 
+  /**
+   * After a reinstall the saved sheet can be gone while Google still has the ledger this app made.
+   * Reconnect to it quietly; when there is none, or Drive cannot be asked, setup stays as it is.
+   */
+  async function reconnectPreviousBook(): Promise<void> {
+    if (state.spreadsheetId) return
+    try {
+      const id = await findPreviousSpreadsheet()
+      if (!id || state.spreadsheetId) return
+      await ensureSheet(id)
+      state.spreadsheetId = id
+      state.spreadsheetUrl = spreadsheetUrl(id)
+      await storage.setSpreadsheetId(id)
+      await storage.setSpreadsheetUrl(spreadsheetUrl(id))
+    } catch {
+      // Not found or not reachable: the user picks a sheet on the setup screen as before.
+    }
+  }
+
   async function signIn(): Promise<void> {
     state.loading = true
     state.error = ''
     try {
       state.profile = await signInWithGoogle()
       state.signedIn = true
+      if (!state.spreadsheetId) {
+        await reconnectPreviousBook()
+        if (state.spreadsheetId) await refreshTransactions().catch(() => undefined)
+      }
     } catch (err) {
       state.error = err instanceof Error ? err.message : String(err)
       throw err

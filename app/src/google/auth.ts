@@ -65,6 +65,16 @@ export async function signInWithGoogle(): Promise<UserProfile> {
   return profile
 }
 
+/** The plugin rejects refresh() this way when Credential Manager has no account to renew. */
+function isSignedOutError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err)
+  return /not logged in|no credential|cancel/i.test(message)
+}
+
+function isOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false
+}
+
 export async function refreshAccessToken(force = false): Promise<string> {
   await initGoogleAuth()
   if (!force && memoryToken && memoryToken.expiresAt > Date.now()) {
@@ -72,8 +82,15 @@ export async function refreshAccessToken(force = false): Promise<string> {
   }
   try {
     await SocialLogin.refresh({ provider: 'google', options: {} })
-  } catch {
-    // refresh may early-return or fail; try reading the current token next
+  } catch (err) {
+    // getAuthorizationCode() logs out when the stored ID token (about an hour) has expired, so
+    // after a failed renewal only ask it when the failure says nothing about the session itself
+    // (refresh needs a foreground Activity; the stored tokens may still be valid).
+    const message = err instanceof Error ? err.message : String(err)
+    if (isSignedOutError(err)) throw new Error('Google 登入已失效，請重新登入。')
+    if (!/Activity/.test(message)) {
+      throw new Error(isOffline() ? '目前沒有網路，連上後再試一次。' : '暫時無法連上 Google，請稍後再試。')
+    }
   }
   const code = await SocialLogin.getAuthorizationCode({ provider: 'google' })
   if (!code.accessToken) {
@@ -95,6 +112,31 @@ export async function isGoogleSignedIn(): Promise<boolean> {
     return isLoggedIn
   } catch {
     return false
+  }
+}
+
+export type SessionRestore = 'signed-in' | 'signed-out' | 'offline'
+
+/**
+ * Restores the Google session on app start without asking the user.
+ *
+ * The plugin keeps a Google ID token that lasts about an hour. isLoggedIn() treats an expired one
+ * as signed out and logs out, which also turns off Credential Manager auto-select, so every cold
+ * start more than an hour after sign-in (an APK update included) went back to the setup screen.
+ * refresh() keeps a still-valid session and otherwise silently signs the previously authorized
+ * account in again and re-authorizes the stored scopes. It never logs out: when it cannot renew,
+ * the next start can still try again, and without a network the cached account stays signed in.
+ */
+export async function restoreGoogleSession(): Promise<SessionRestore> {
+  if (!isGoogleConfigured()) return 'signed-out'
+  try {
+    await initGoogleAuth()
+    await SocialLogin.refresh({ provider: 'google', options: {} })
+    return 'signed-in'
+  } catch (err) {
+    memoryToken = null
+    if (!isSignedOutError(err) && isOffline()) return 'offline'
+    return 'signed-out'
   }
 }
 

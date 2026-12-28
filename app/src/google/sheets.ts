@@ -81,6 +81,33 @@ export async function createSpreadsheet(): Promise<{ id: string; url: string }> 
   return { id: created.spreadsheetId, url: created.spreadsheetUrl || spreadsheetUrl(created.spreadsheetId) }
 }
 
+interface DriveFileList {
+  files?: { id?: string; name?: string; modifiedTime?: string }[]
+}
+
+/**
+ * Finds the ledger this app created before, newest first, so a fresh install (or a phone whose
+ * settings were not restored) reconnects to it instead of asking again. The drive.file scope only
+ * lists files this app's Google project created or the user opened with it, never anything else
+ * in the user's Drive. Returns null when there is none.
+ */
+export async function findPreviousSpreadsheet(): Promise<string | null> {
+  const q = [
+    `name = '${SPREADSHEET_TITLE.replace(/'/g, "\\'")}'`,
+    "mimeType = 'application/vnd.google-apps.spreadsheet'",
+    'trashed = false',
+  ].join(' and ')
+  const params = new URLSearchParams({
+    q,
+    orderBy: 'modifiedTime desc',
+    pageSize: '1',
+    fields: 'files(id,name,modifiedTime)',
+    spaces: 'drive',
+  })
+  const list = await api<DriveFileList>(`https://www.googleapis.com/drive/v3/files?${params}`)
+  return list.files?.find((file) => file.id)?.id ?? null
+}
+
 export async function ensureSheet(spreadsheetId: string): Promise<void> {
   const meta = await api<SpreadsheetResource>(
     `${SHEETS}/${spreadsheetId}?fields=sheets.properties.title,sheets.properties.sheetId,properties.title`,
