@@ -5,6 +5,9 @@ import { createServer } from 'vite'
 let server, app, storage
 let loginWait
 let loginResult = true
+let refreshResult = null
+let isLoggedInCalls = 0
+let refreshCalls = 0
 let listDelay = 0
 
 function deferred() {
@@ -22,8 +25,15 @@ before(async () => {
   } }
   globalThis.reviewTestProfile = () => ({ email: 'alice@example.test', name: 'Fixture', imageUrl: '' })
   globalThis.reviewTestIsLoggedIn = async () => {
+    isLoggedInCalls++
     if (loginWait) await loginWait.promise
     return loginResult
+  }
+  // SocialLogin.refresh(): resolves when the session is valid or silently renewed, rejects otherwise.
+  globalThis.reviewTestRefresh = async () => {
+    refreshCalls++
+    if (loginWait) await loginWait.promise
+    if (!(refreshResult ?? loginResult)) throw new Error('No authorized account for silent sign-in')
   }
   server = await createServer({
     configFile: false,
@@ -46,7 +56,7 @@ before(async () => {
             responseType: 'online', profile: globalThis.reviewTestProfile(), accessToken: { token: 'fixture-token' },
           } }),
           logout: async () => {},
-          refresh: async () => {},
+          refresh: async () => globalThis.reviewTestRefresh(),
           getAuthorizationCode: async () => ({ accessToken: 'fixture-token' }),
         }`
       },
@@ -62,11 +72,15 @@ after(async () => {
   delete globalThis.window
   delete globalThis.reviewTestProfile
   delete globalThis.reviewTestIsLoggedIn
+  delete globalThis.reviewTestRefresh
 })
 
 beforeEach(async (t) => {
   loginWait = null
   loginResult = true
+  refreshResult = null
+  isLoggedInCalls = 0
+  refreshCalls = 0
   listDelay = 0
   t.mock.method(globalThis, 'fetch', async (input) => {
     const url = new URL(input)
@@ -183,4 +197,35 @@ test('first paint is not blocked by a slow Sheets refresh', async () => {
   assert.ok(readyAt - started < 200, `ready took ${readyAt - started}ms while Sheets was delayed ${listDelay}ms`)
   await hydration
   assert.equal(app.state.signedIn, true)
+})
+
+test('a cached account is restored silently even when the stored ID token has expired', async () => {
+  await storage.setProfile('alice@example.test', 'Alice', '')
+  await storage.setSpreadsheetId('book-1')
+  loginResult = false // isLoggedIn() would report (and log out) the expired session
+  refreshResult = true // Credential Manager auto-select renews it
+  await app.hydrate()
+  assert.equal(app.state.signedIn, true)
+  assert.equal(app.state.spreadsheetId, 'book-1')
+  assert.equal(refreshCalls > 0, true)
+  assert.equal(isLoggedInCalls, 0, 'isLoggedIn() logs out an expired session, so hydrate must not ask it')
+})
+
+test('a failed silent restore shows sign-in but keeps the sheet and does not log out', async () => {
+  await storage.setProfile('alice@example.test', 'Alice', '')
+  await storage.setSpreadsheetId('book-1')
+  refreshResult = false
+  await app.hydrate()
+  assert.equal(app.state.signedIn, false)
+  assert.equal(app.state.spreadsheetId, 'book-1')
+  assert.equal(await storage.getSpreadsheetId(), 'book-1')
+  assert.equal(isLoggedInCalls, 0)
+})
+
+test('without a cached account hydrate still asks the plugin for an existing session', async () => {
+  loginResult = false
+  await app.hydrate()
+  assert.equal(app.state.signedIn, false)
+  assert.equal(isLoggedInCalls, 1)
+  assert.equal(refreshCalls, 0)
 })

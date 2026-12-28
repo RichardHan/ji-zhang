@@ -98,6 +98,28 @@ export async function isGoogleSignedIn(): Promise<boolean> {
   }
 }
 
+/**
+ * Restores the Google session on app start without asking the user.
+ *
+ * The Google ID token the plugin keeps lasts about an hour. isLoggedIn() treats an expired one
+ * as signed out and logs out, which also turns off Credential Manager auto-select, so every cold
+ * start more than an hour after sign-in (an APK update included) sent the user back to setup.
+ * refresh() keeps a still-valid session as is and otherwise silently signs the previously
+ * authorized account in again (auto-select) and re-authorizes the stored scopes. If it cannot,
+ * we report signed out but do not log out, so the next start can still restore silently.
+ */
+export async function restoreGoogleSession(): Promise<boolean> {
+  if (!isGoogleConfigured()) return false
+  try {
+    await initGoogleAuth()
+    await SocialLogin.refresh({ provider: 'google', options: {} })
+    return true
+  } catch {
+    memoryToken = null
+    return false
+  }
+}
+
 export async function signOutGoogle(): Promise<void> {
   memoryToken = null
   try {
