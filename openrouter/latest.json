@@ -1,7 +1,7 @@
 {
  "schema_version": 1,
- "generated_at": "2026-12-28T22:59:54Z",
- "generated_at_taipei": "2026-12-29 06:59",
+ "generated_at": "2026-12-29T04:51:29Z",
+ "generated_at_taipei": "2026-12-29 12:51",
  "window_hours": 72,
  "min_samples": 3,
  "status": "ok",
@@ -25,12 +25,12 @@
  "free_model_count": 14,
  "run": {
   "daily_limit": 1000,
-  "daily_remaining_before": 974,
-  "runs_left_today": 2,
+  "daily_remaining_before": 1000,
+  "runs_left_today": 20,
   "reserve_for_app": 300,
-  "requests_made": 60,
-  "budget": 60,
-  "tests_recorded": 56,
+  "requests_made": 35,
+  "budget": 35,
+  "tests_recorded": 33,
   "stopped": null
  },
  "models": [
@@ -73,7 +73,7 @@
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-28T22:59:54Z",
+   "last_tested_at": "2026-12-29T04:50:04Z",
    "last_ok": true,
    "last_error": null
   },
@@ -83,20 +83,20 @@
    "vision": true,
    "context_length": 1000000,
    "text": {
-    "samples": 19,
-    "availability": 0.7368,
+    "samples": 20,
+    "availability": 0.75,
     "accuracy": 1.0,
     "json_valid_rate": 1.0,
     "amount_accuracy": 1.0,
     "currency_accuracy": 1.0,
     "foreign_currency_accuracy": 1.0,
-    "ttft_ms_p50": 6344.0,
-    "total_ms_p50": 7253.0,
-    "tokens_per_sec_p50": 89.2,
+    "ttft_ms_p50": 6168,
+    "total_ms_p50": 6971,
+    "tokens_per_sec_p50": 85.8,
     "errors": {
      "empty": 5
     },
-    "score": 0.9038,
+    "score": 0.9089,
     "eligible": true,
     "rank": 2
    },
@@ -118,9 +118,9 @@
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-28T22:58:53Z",
-   "last_ok": false,
-   "last_error": "server_error"
+   "last_tested_at": "2026-12-29T04:50:55Z",
+   "last_ok": true,
+   "last_error": null
   },
   {
    "id": "particle-ai/particle-1:free",
@@ -146,24 +146,67 @@
     "rank": null
    },
    "image": {
-    "samples": 20,
-    "availability": 0.35,
+    "samples": 21,
+    "availability": 0.3333,
     "accuracy": 1.0,
     "json_valid_rate": 1.0,
     "amount_accuracy": 1.0,
     "currency_accuracy": 1.0,
     "foreign_currency_accuracy": 1.0,
-    "ttft_ms_p50": 2134,
-    "total_ms_p50": 3121,
-    "tokens_per_sec_p50": 78.0,
+    "ttft_ms_p50": 1945,
+    "total_ms_p50": 2747,
+    "tokens_per_sec_p50": 72.6,
     "errors": {
-     "rate_limited": 13
+     "rate_limited": 14
     },
-    "score": 0.8045,
+    "score": 0.8,
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-28T22:58:10Z",
+   "last_tested_at": "2026-12-29T04:50:07Z",
+   "last_ok": false,
+   "last_error": "rate_limited"
+  },
+  {
+   "id": "~recursive/flint-latest:free",
+   "name": "Recursive: Flint Latest (free)",
+   "vision": false,
+   "context_length": 262144,
+   "text": {
+    "samples": 40,
+    "availability": 0.5,
+    "accuracy": 0.9643,
+    "json_valid_rate": 1.0,
+    "amount_accuracy": 1.0,
+    "currency_accuracy": 0.75,
+    "foreign_currency_accuracy": 0.0,
+    "ttft_ms_p50": 26017.0,
+    "total_ms_p50": 28099.5,
+    "tokens_per_sec_p50": 25.6,
+    "errors": {
+     "empty": 20
+    },
+    "score": 0.7286,
+    "eligible": false,
+    "rank": null
+   },
+   "image": {
+    "samples": 0,
+    "availability": null,
+    "accuracy": null,
+    "json_valid_rate": null,
+    "amount_accuracy": null,
+    "currency_accuracy": null,
+    "foreign_currency_accuracy": null,
+    "ttft_ms_p50": null,
+    "total_ms_p50": null,
+    "tokens_per_sec_p50": null,
+    "errors": {},
+    "score": 0.0,
+    "eligible": false,
+    "rank": null
+   },
+   "last_tested_at": "2026-12-29T04:50:33Z",
    "last_ok": true,
    "last_error": null
   },
@@ -174,20 +217,20 @@
    "context_length": 1048576,
    "text": {
     "samples": 40,
-    "availability": 0.1,
+    "availability": 0.075,
     "accuracy": 1.0,
     "json_valid_rate": 1.0,
     "amount_accuracy": 1.0,
     "currency_accuracy": 1.0,
     "foreign_currency_accuracy": 1.0,
-    "ttft_ms_p50": 3438.5,
-    "total_ms_p50": 3578.5,
-    "tokens_per_sec_p50": 235.1,
+    "ttft_ms_p50": 3091,
+    "total_ms_p50": 3190,
+    "tokens_per_sec_p50": 224.7,
     "errors": {
-     "rate_limited": 33,
+     "rate_limited": 34,
      "empty": 3
     },
-    "score": 0.7277,
+    "score": 0.7217,
     "eligible": false,
     "rank": null
    },
@@ -207,52 +250,9 @@
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-28T22:59:44Z",
+   "last_tested_at": "2026-12-29T04:49:53Z",
    "last_ok": false,
    "last_error": "rate_limited"
-  },
-  {
-   "id": "~recursive/flint-latest:free",
-   "name": "Recursive: Flint Latest (free)",
-   "vision": false,
-   "context_length": 262144,
-   "text": {
-    "samples": 39,
-    "availability": 0.4872,
-    "accuracy": 0.9699,
-    "json_valid_rate": 1.0,
-    "amount_accuracy": 1.0,
-    "currency_accuracy": 0.7895,
-    "foreign_currency_accuracy": 0.0,
-    "ttft_ms_p50": 27943,
-    "total_ms_p50": 29732,
-    "tokens_per_sec_p50": 25.0,
-    "errors": {
-     "empty": 20
-    },
-    "score": 0.7212,
-    "eligible": false,
-    "rank": null
-   },
-   "image": {
-    "samples": 0,
-    "availability": null,
-    "accuracy": null,
-    "json_valid_rate": null,
-    "amount_accuracy": null,
-    "currency_accuracy": null,
-    "foreign_currency_accuracy": null,
-    "ttft_ms_p50": null,
-    "total_ms_p50": null,
-    "tokens_per_sec_p50": null,
-    "errors": {},
-    "score": 0.0,
-    "eligible": false,
-    "rank": null
-   },
-   "last_tested_at": "2026-12-28T22:58:35Z",
-   "last_ok": false,
-   "last_error": "empty"
   },
   {
    "id": "recursive/flint-v1.1:free",
@@ -260,20 +260,20 @@
    "vision": false,
    "context_length": 262144,
    "text": {
-    "samples": 40,
-    "availability": 0.425,
-    "accuracy": 0.916,
-    "json_valid_rate": 0.9412,
-    "amount_accuracy": 0.9412,
-    "currency_accuracy": 0.7647,
+    "samples": 41,
+    "availability": 0.439,
+    "accuracy": 0.9206,
+    "json_valid_rate": 0.9444,
+    "amount_accuracy": 0.9444,
+    "currency_accuracy": 0.7778,
     "foreign_currency_accuracy": 0.2,
-    "ttft_ms_p50": 25304,
-    "total_ms_p50": 26859,
-    "tokens_per_sec_p50": 22.6,
+    "ttft_ms_p50": 22686.0,
+    "total_ms_p50": 24072.0,
+    "tokens_per_sec_p50": 22.7,
     "errors": {
      "empty": 23
     },
-    "score": 0.6846,
+    "score": 0.7026,
     "eligible": false,
     "rank": null
    },
@@ -293,9 +293,9 @@
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-28T22:59:17Z",
-   "last_ok": true,
-   "last_error": null
+   "last_tested_at": "2026-12-29T04:51:29Z",
+   "last_ok": false,
+   "last_error": "empty"
   },
   {
    "id": "liquid/lfm-3-1.7b:free",
@@ -304,20 +304,20 @@
    "context_length": 262144,
    "text": {
     "samples": 40,
-    "availability": 0.275,
-    "accuracy": 0.8182,
-    "json_valid_rate": 0.8182,
-    "amount_accuracy": 0.8182,
-    "currency_accuracy": 0.8182,
+    "availability": 0.225,
+    "accuracy": 0.7778,
+    "json_valid_rate": 0.7778,
+    "amount_accuracy": 0.7778,
+    "currency_accuracy": 0.7778,
     "foreign_currency_accuracy": 1.0,
-    "ttft_ms_p50": 3568,
-    "total_ms_p50": 3840,
+    "ttft_ms_p50": 3604,
+    "total_ms_p50": 3887,
     "tokens_per_sec_p50": 290.9,
     "errors": {
-     "empty": 24,
-     "rate_limited": 5
+     "rate_limited": 6,
+     "empty": 25
     },
-    "score": 0.6791,
+    "score": 0.6417,
     "eligible": false,
     "rank": null
    },
@@ -337,7 +337,7 @@
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-28T22:59:44Z",
+   "last_tested_at": "2026-12-29T04:49:53Z",
    "last_ok": false,
    "last_error": "empty"
   },
@@ -347,8 +347,8 @@
    "vision": false,
    "context_length": 1000000,
    "text": {
-    "samples": 40,
-    "availability": 0.075,
+    "samples": 41,
+    "availability": 0.0732,
     "accuracy": 0.3333,
     "json_valid_rate": 0.3333,
     "amount_accuracy": 0.3333,
@@ -358,9 +358,9 @@
     "total_ms_p50": 22474,
     "tokens_per_sec_p50": 55.4,
     "errors": {
-     "empty": 37
+     "empty": 38
     },
-    "score": 0.2769,
+    "score": 0.2763,
     "eligible": false,
     "rank": null
    },
@@ -380,7 +380,7 @@
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-28T22:58:52Z",
+   "last_tested_at": "2026-12-29T04:50:48Z",
    "last_ok": false,
    "last_error": "empty"
   },
@@ -425,7 +425,7 @@
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-28T22:59:24Z",
+   "last_tested_at": "2026-12-29T04:49:35Z",
    "last_ok": false,
    "last_error": "rate_limited"
   },
@@ -470,7 +470,7 @@
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-28T22:59:28Z",
+   "last_tested_at": "2026-12-29T04:49:38Z",
    "last_ok": false,
    "last_error": "rate_limited"
   },
@@ -513,7 +513,7 @@
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-28T22:59:54Z",
+   "last_tested_at": "2026-12-29T04:50:04Z",
    "last_ok": false,
    "last_error": "unavailable"
   },
@@ -556,7 +556,7 @@
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-28T22:59:21Z",
+   "last_tested_at": "2026-12-29T04:49:31Z",
    "last_ok": false,
    "last_error": "http_error"
   },
@@ -599,7 +599,7 @@
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-28T22:59:31Z",
+   "last_tested_at": "2026-12-29T04:49:42Z",
    "last_ok": false,
    "last_error": "rate_limited"
   },
@@ -642,7 +642,7 @@
     "eligible": false,
     "rank": null
    },
-   "last_tested_at": "2026-12-28T22:59:35Z",
+   "last_tested_at": "2026-12-29T04:49:45Z",
    "last_ok": false,
    "last_error": "rate_limited"
   }
