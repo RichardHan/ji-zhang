@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import TransactionForm from '../components/TransactionForm.vue'
+import SyncStatus from '../components/SyncStatus.vue'
 import { useApp } from '../composables/useApp'
 import { formatTWD, todayISO } from '../dates'
 import { batchIdOf, csvFileName, transactionsCsv } from '../csvExport'
 import { nativeReceipts, receiptPlugin } from '../receiptInput'
 import type { DraftTransaction, Transaction } from '../types'
 
-const { state, saveTransaction, removeTransaction, refreshTransactions, receiptFiles, loadReceipts } = useApp()
+const { state, saveTransaction, removeTransaction, receiptFiles, loadReceipts } = useApp()
 const viewing = ref<{ url: string; title: string } | null>(null)
 const exporting = ref(false)
 const notice = ref('')
@@ -106,7 +107,7 @@ async function onDelete(t: Transaction) {
     <div class="row space">
       <div>
         <h1 class="page-title">明細</h1>
-        <p class="page-sub">最近寫進試算表的記錄，可修改或刪除。</p>
+        <p class="page-sub">手機上的記錄，可修改或刪除，會自動同步到試算表。</p>
       </div>
     </div>
     <div v-if="error" class="banner error">{{ error }}</div>
@@ -116,7 +117,7 @@ async function onDelete(t: Transaction) {
         <label>搜尋</label>
         <input v-model="query" placeholder="備註、類別、金額…" />
       </div>
-      <button class="btn ghost" :disabled="state.loading" @click="refreshTransactions()">重新整理</button>
+      <SyncStatus />
       <div class="row">
         <button class="btn ghost grow" :disabled="exporting || !filtered.length" @click="exportCsv('share')">
           分享 CSV（{{ filtered.length }} 筆）

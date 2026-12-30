@@ -26,13 +26,24 @@ function googleFixture(input, init) {
   const { rows, markers } = ledger.get(id)
   if (url.pathname.endsWith(':batchUpdate')) {
     assert.equal(init.method, 'POST')
-    const { requests: [{ addNamedRange }, { appendCells }] } = JSON.parse(init.body)
+    const { requests } = JSON.parse(init.body)
+    if (requests[0].deleteDimension) {
+      const { startIndex, endIndex } = requests[0].deleteDimension.range
+      rows.splice(startIndex - 1, endIndex - startIndex)
+      return json({})
+    }
+    const [{ addNamedRange }, { appendCells }] = requests
     const marker = addNamedRange.namedRange.namedRangeId
     if (markers.has(marker)) return json({ error: { message: 'Named range already exists' } }, 400)
     markers.add(marker)
     rows.push(...appendCells.rows.map(({ values }) => values.map(({ userEnteredValue: value }) =>
       value.numberValue ?? value.stringValue)))
     if (loseResponse) throw new TypeError('Connection lost after commit')
+    return json({})
+  }
+  if (url.pathname.includes('/values/') && init?.method === 'PUT') {
+    const [, row] = decodeURIComponent(url.pathname.split('/').at(-1)).match(/^交易!A(\d+):L\1$/)
+    rows[Number(row) - 2] = JSON.parse(init.body).values[0]
     return json({})
   }
   if (url.pathname.includes('/values/')) {
@@ -45,6 +56,13 @@ function googleFixture(input, init) {
     return json({ namedRanges: Array.from(markers, (namedRangeId) => ({ namedRangeId })) })
   }
   return json({ sheets: [{ properties: { title: '交易', sheetId: 0 } }] })
+}
+
+/** Confirms on the phone, then sends the outbox to the sheet as the background sync would. */
+async function confirm(id) {
+  const result = await app.confirmPendingBatch(id)
+  await app.syncNow()
+  return result
 }
 
 before(async () => {
@@ -103,6 +121,10 @@ beforeEach(async (t) => {
   email = 'alice@example.test'
   loseResponse = failMarkerRead = failList = false
   await storage.setPendingBatches([])
+  // Each test starts with phones that have no local copy of either sheet yet.
+  await storage.clearLedger(book)
+  await storage.clearLedger(otherBook)
+  app.resetLedgerCache()
   await storage.setSpreadsheetId(book)
   await app.signIn()
   await app.hydrate()
@@ -134,7 +156,7 @@ test('review can edit or skip without appending, and survives rehydration in the
   await app.hydrate()
 
   assert.deepEqual(app.pendingBatches.value[0].drafts.map((item) => item.amount), [135])
-  await app.confirmPendingBatch(ai.id)
+  await confirm(ai.id)
   assert.deepEqual(ledger.get(book).rows.map((row) => row[1]), [135])
   assert.deepEqual(ledger.get(otherBook).rows, [])
 })
@@ -152,39 +174,82 @@ test('same source ID converges on one atomic commit; separate look-alikes can st
   assert.equal(ledger.get(book).rows.length, 1)
   assert.ok(!ledger.get(book).rows[0].join(' ').includes(source.eventId))
 
-  await app.confirmPendingBatch(second.id)
+  await confirm(second.id)
   await app.stageDrafts([{ ...draft, note: '　午餐　' }], { kind: 'manual' })
   const independent = app.pendingBatches.value[0]
   assert.equal(similarTransactionKey(app.state.transactions[0]), similarTransactionKey(independent.drafts[0]))
-  assert.equal((await app.confirmPendingBatch(independent.id)).result, 'written')
+  assert.equal((await confirm(independent.id)).result, 'saved')
   assert.equal(ledger.get(book).rows.length, 2)
 })
 
-test('a lost write response with no readable marker freezes the original draft safely across restart', async () => {
+test('a lost write response stays on the phone and is sent once, across restart', async () => {
   await app.stageDrafts([draft], { kind: 'manual' })
   const id = app.pendingBatches.value[0].id
   loseResponse = failMarkerRead = true
-  await assert.rejects(app.confirmPendingBatch(id), /Connection lost/)
-  assert.equal(ledger.get(book).rows.length, 1)
-  await app.hydrate()
-  assert.equal(app.pendingBatches.value[0].submitted, true)
-  await assert.rejects(app.editPendingDraft(id, 0, { ...draft, amount: 999 }), /無法修改/)
-
-  loseResponse = failMarkerRead = false
-  assert.equal((await app.confirmPendingBatch(id)).result, 'already-written')
-  assert.deepEqual(ledger.get(book).rows.map((row) => row[1]), [120])
+  const saved = await confirm(id)
+  assert.equal(saved.result, 'saved')
   assert.deepEqual(app.pendingBatches.value, [])
+  assert.deepEqual(app.state.transactions.map((tx) => tx.amount), [120])
+  assert.equal(ledger.get(book).rows.length, 1)
+  assert.equal(app.sync.pending, 1)
+  assert.match(app.sync.error, /Connection lost/)
+
+  app.resetLedgerCache()
+  await app.hydrate()
+  assert.deepEqual(app.state.transactions.map((tx) => tx.amount), [120])
+  loseResponse = failMarkerRead = false
+  await app.syncNow()
+  assert.equal(app.sync.pending, 0)
+  assert.equal(app.sync.error, '')
+  assert.deepEqual(ledger.get(book).rows.map((row) => row[1]), [120])
 })
 
-test('a refresh failure after a confirmed write does not leave a draft to submit twice', async () => {
-  await app.stageDrafts([draft], { kind: 'manual' })
+test('entries, edits and deletes show at once and reach the sheet in order', async () => {
+  await app.stageDrafts([draft, { ...draft, note: '晚餐', amount: 200 }], { kind: 'manual' })
   const id = app.pendingBatches.value[0].id
   failList = true
-  const result = await app.confirmPendingBatch(id)
-  assert.equal(result.result, 'written')
-  assert.match(result.warnings.join(' '), /已入帳.*無法更新明細/)
+  await app.confirmPendingBatch(id)
+  assert.equal(app.state.transactions.length, 2)
+  assert.equal(ledger.get(book).rows.length, 0, 'nothing waits on the network before it shows')
+  const lunch = app.state.transactions.find((tx) => tx.note === '午餐')
+  const dinner = app.state.transactions.find((tx) => tx.note === '晚餐')
+  // Changed before it was sent: the sheet only ever sees the final version.
+  await app.saveTransaction({ ...lunch, amount: 150 })
+  await app.removeTransaction(dinner)
+  failList = false
+  await app.syncNow()
+  assert.deepEqual(ledger.get(book).rows.map((row) => [row[4], row[1]]), [['午餐', 150]])
+
+  // Changed after it was sent: found by its id even after other rows moved.
+  ledger.get(book).rows.unshift(['2026-10-01', 50, '交通', '現金', '公車', '支出', '', 'other-row'])
+  await app.saveTransaction({ ...app.state.transactions.find((tx) => tx.note === '午餐'), amount: 160 })
+  await app.syncNow()
+  assert.deepEqual(ledger.get(book).rows.map((row) => row[1]), [50, 160])
+  assert.equal(app.sync.pending, 0)
+
+  // A row typed into the sheet without an id is found by its content.
+  await app.reloadFromSheet()
+  const typed = app.state.transactions.find((tx) => tx.note === '公車')
+  ledger.get(book).rows[0][7] = ''
+  await app.reloadFromSheet()
+  const noId = app.state.transactions.find((tx) => tx.note === '公車')
+  assert.match(noId.id, /^row-/)
+  assert.ok(typed)
+  await app.saveTransaction({ ...noId, amount: 55 })
+  await app.removeTransaction(app.state.transactions.find((tx) => tx.note === '午餐'))
+  await app.syncNow()
+  assert.deepEqual(ledger.get(book).rows.map((row) => [row[4], row[1]]), [['公車', 55]])
+  assert.equal(app.sync.pending, 0)
+})
+
+test('a confirmation retried after it already reached the phone is not booked twice', async () => {
+  await app.stageDrafts([draft], { kind: 'manual' })
+  const batch = app.pendingBatches.value[0]
+  await confirm(batch.id)
+  await storage.setPendingBatches([{ ...batch, submitted: true }])
   await app.hydrate()
-  assert.deepEqual(app.pendingBatches.value, [])
+  assert.equal((await confirm(batch.id)).result, 'already-written')
+  assert.equal(app.state.transactions.length, 1)
   assert.equal(ledger.get(book).rows.length, 1)
 })
 
@@ -207,7 +272,7 @@ test('existing Sheets dates match equivalent ISO drafts without losing the origi
   const serial = (Date.UTC(2026, 9, 5) - Date.UTC(1899, 11, 30)) / 86400000 + 0.75
   const row = (date, id) => [date, 120, '餐飲', '現金', '午餐', '支出', '', id]
   ledger.get(book).rows.push(row(serial, 'legacy-serial'), row('2026/10/5', 'legacy-text'))
-  await app.refreshTransactions()
+  await app.reloadFromSheet()
   assert.deepEqual(app.state.transactions.map((tx) => similarTransactionKey(tx)), [
     similarTransactionKey(draft), similarTransactionKey(draft),
   ])
@@ -232,7 +297,7 @@ test('receipt review requires a merchant, date and actual TWD total; previews do
   await assert.rejects(app.confirmPendingBatch(id), /補齊/)
   assert.equal(ledger.get(book).rows.length, 0)
   await app.editPendingDraft(id, 0, clear)
-  await app.confirmPendingBatch(id)
+  await confirm(id)
   assert.deepEqual(ledger.get(book).rows.map(row => row[1]), [120])
   assert.equal(app.receiptPreviews.has(id), false)
 })
@@ -265,7 +330,7 @@ test('numbered invoices deduplicate across receipt text, QR, reload and committe
   assert.match(await app.checkInvoiceImport(source.eventId, app.reviewBook.value), /已在待確認清單/)
   await assert.rejects(app.stageDrafts([parsed.draft], source), /已在待確認清單/)
   assert.equal(ledger.get(book).rows.length, 0)
-  await app.confirmPendingBatch(id)
+  await confirm(id)
   assert.equal(ledger.get(book).rows.length, 1)
   // The commit marker survives even if another device has deleted the row.
   ledger.get(book).rows.length = 0
@@ -326,7 +391,7 @@ test('an invoice attachment and a card notification meet in the review queue bef
   assert.equal(similarTransactionKey(invoice.draft), similarTransactionKey(card.draft))
   assert.equal(ledger.get(book).rows.length, 0)
   await app.discardPendingBatch(cardId)
-  await app.confirmPendingBatch(id)
+  await confirm(id)
   assert.equal(ledger.get(book).rows.length, 1)
   assert.ok(!JSON.stringify(ledger.get(book).rows).includes('fixture@example.test'))
 })
@@ -341,7 +406,7 @@ test('repeated video frames, a partial frame and narration produce one reviewabl
   const id = await app.stageDrafts(candidates, { kind: 'video' })
   assert.equal(ledger.get(book).rows.length, 0)
   assert.doesNotMatch(JSON.stringify(await storage.getPendingBatches()), /合計|AB-11223344/)
-  await app.confirmPendingBatch(id)
+  await confirm(id)
   assert.equal(ledger.get(book).rows.length, 1)
   const separate = videoDrafts([frame, frame.replace('AB-11223344', 'AB-11223345')])
   assert.equal(separate.length, 2)
@@ -417,7 +482,7 @@ test('one lunch stop offers parking and different meal options with no assumed a
   assert.equal(ledger.get(book).rows.length, 0)
   const second = await app.stageDrafts([choices[1].draft], { kind: 'location' })
   await app.editPendingDraft(second, 0, { ...choices[1].draft, amount: 145, note: '實際餐點' })
-  await app.confirmPendingBatch(second)
+  await confirm(second)
   assert.equal(ledger.get(book).rows.length, 1)
 })
 
@@ -597,7 +662,7 @@ test('captured notifications become pending drafts once, never booked, and survi
   assert.equal(app.pendingBatches.value.length, 1)
 
   // Confirmed, then re-delivered: the sheet marker prevents a second pending item.
-  await app.confirmPendingBatch(batch.id)
+  await confirm(batch.id)
   assert.deepEqual(ledger.get(book).rows.map((row) => row[1]), [120])
   const late = fakeQueue([linePay])
   assert.equal(await drainNotificationQueue(app, late, async () => false), 0)
@@ -672,7 +737,7 @@ test('pushes from two apps for one charge become one pending record and one shee
   assert.equal(app.pendingBatches.value.length, 1)
   assert.equal(app.pendingBatches.value[0].notifications.length, 2)
 
-  await app.confirmPendingBatch(batch.id)
+  await confirm(batch.id)
   const [row] = ledger.get(book).rows
   assert.deepEqual(row.slice(8), ['notification', '12:30', '', 'LINE Pay、國泰世華 CUBE'])
   const [booked] = app.state.transactions

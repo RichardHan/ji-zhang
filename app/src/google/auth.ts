@@ -83,14 +83,10 @@ export async function refreshAccessToken(force = false): Promise<string> {
   try {
     await SocialLogin.refresh({ provider: 'google', options: {} })
   } catch (err) {
-    // getAuthorizationCode() logs out when the stored ID token (about an hour) has expired, so
-    // after a failed renewal only ask it when the failure says nothing about the session itself
-    // (refresh needs a foreground Activity; the stored tokens may still be valid).
-    const message = err instanceof Error ? err.message : String(err)
+    // getAuthorizationCode() logs out when the stored ID token (about an hour) has expired, so it
+    // is never asked after a failed renewal (no network, or the app is in the background).
     if (isSignedOutError(err)) throw new Error('Google 登入已失效，請重新登入。')
-    if (!/Activity/.test(message)) {
-      throw new Error(isOffline() ? '目前沒有網路，連上後再試一次。' : '暫時無法連上 Google，請稍後再試。')
-    }
+    throw new Error(isOffline() ? '目前沒有網路，連上後再試一次。' : '暫時無法連上 Google，請稍後再試。')
   }
   const code = await SocialLogin.getAuthorizationCode({ provider: 'google' })
   if (!code.accessToken) {

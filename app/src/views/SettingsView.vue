@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SyncStatus from '../components/SyncStatus.vue'
 import type { PluginListenerHandle } from '@capacitor/core'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -334,6 +335,12 @@ async function onDownloadNano() {
       <button class="btn secondary" :disabled="!pasted.trim() || reviewBusy || state.loading" @click="onConnect">使用這張表</button>
       <button class="btn ghost" :disabled="reviewBusy || state.loading" @click="onCreateNew">新建一張表</button>
       <button class="btn ghost" :disabled="reviewBusy || state.loading" @click="onDisconnect">解除連結</button>
+    </div>
+
+    <div class="card stack" style="margin-top: 16px">
+      <strong>同步</strong>
+      <p class="muted small">記帳、修改、刪除都先存在手機上，再自動同步到你的 Google 試算表。換手機或重裝時會從試算表載入。</p>
+      <SyncStatus full />
     </div>
 
     <div class="card stack" style="margin-top: 16px">

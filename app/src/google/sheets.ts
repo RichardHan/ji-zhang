@@ -204,11 +204,15 @@ function rowToTx(row: unknown[], index: number): Transaction | null {
   }
 }
 
-export async function listTransactions(spreadsheetId: string): Promise<Transaction[]> {
+async function readRows(spreadsheetId: string): Promise<unknown[][]> {
   const data = await api<{ values?: unknown[][] }>(
     `${SHEETS}/${spreadsheetId}/values/${encodeURIComponent(SHEET_NAME + '!A2:L')}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`,
   )
-  const rows = data.values ?? []
+  return data.values ?? []
+}
+
+export async function listTransactions(spreadsheetId: string): Promise<Transaction[]> {
+  const rows = await readRows(spreadsheetId)
   const result: Transaction[] = []
   rows.forEach((row, i) => {
     const tx = rowToTx(row, i)
@@ -235,18 +239,33 @@ export async function hasTransactionBatch(spreadsheetId: string, id: string): Pr
   return meta.namedRanges?.some(range => range.namedRangeId === `jz_batch_${id}`) ?? false
 }
 
-export async function commitTransactionBatch(
-  spreadsheetId: string,
+/** The rows one confirmed batch becomes; ids are `${batch.id}-1`, `-2`, … */
+export function batchTransactions(
   batch: Pick<PendingBatch, 'id' | 'drafts'> & Partial<Pick<PendingBatch, 'source' | 'time' | 'invoiceNumber' | 'notifications'>>,
+  createdAt = nowISO(),
+): Transaction[] {
+  const notifiedBy = batch.notifications?.length
+    ? [...new Set(batch.notifications.map((item) => item.app))].join('、')
+    : undefined
+  return batch.drafts.map((draft, index) => ({
+    ...draft, createdAt, id: `${batch.id}-${index + 1}`,
+    source: batch.source, time: batch.time, invoiceNumber: batch.invoiceNumber, notifiedBy,
+  }))
+}
+
+/**
+ * Appends rows under the batch's commit marker in one atomic request, so sending the same batch
+ * again (a lost response, a retry after restart, another device) never writes it twice.
+ */
+export async function appendTransactions(
+  spreadsheetId: string,
+  batchId: string,
+  txs: Transaction[],
 ): Promise<'written' | 'already-written'> {
   const sheetId = await sheetIdOf(spreadsheetId)
-  const marker = `jz_batch_${batch.id}`
-  const createdAt = nowISO()
-  const rows = batch.drafts.map((draft, index) => ({
-    values: toRow({ ...draft, createdAt, id: `${batch.id}-${index + 1}`,
-      source: batch.source, time: batch.time, invoiceNumber: batch.invoiceNumber,
-      notifiedBy: batch.notifications?.length ? [...new Set(batch.notifications.map((item) => item.app))].join('、') : undefined,
-    }).map((value) => ({
+  const marker = `jz_batch_${batchId}`
+  const rows = txs.map((tx) => ({
+    values: toRow(tx).map((value) => ({
       userEnteredValue: typeof value === 'number' ? { numberValue: value } : { stringValue: value },
     })),
   }))
@@ -273,9 +292,50 @@ export async function commitTransactionBatch(
     return 'written'
   } catch (err) {
     // A timeout/lost response and a concurrent confirmation can both leave a committed marker.
-    if (await hasTransactionBatch(spreadsheetId, batch.id).catch(() => false)) return 'already-written'
+    if (await hasTransactionBatch(spreadsheetId, batchId).catch(() => false)) return 'already-written'
     throw err
   }
+}
+
+export async function commitTransactionBatch(
+  spreadsheetId: string,
+  batch: Pick<PendingBatch, 'id' | 'drafts'> & Partial<Pick<PendingBatch, 'source' | 'time' | 'invoiceNumber' | 'notifications'>>,
+): Promise<'written' | 'already-written'> {
+  return appendTransactions(spreadsheetId, batch.id, batchTransactions(batch))
+}
+
+function sameEntry(a: Transaction, b: Transaction): boolean {
+  return a.date === b.date && a.amount === b.amount && a.category === b.category
+    && a.note === b.note && a.type === b.type
+}
+
+/**
+ * Finds the sheet row of an entry now, since rows move when others are deleted. Rows written with an
+ * id are found by it; rows typed into the sheet without one by their content. Null when it is gone.
+ */
+async function findRow(spreadsheetId: string, original: Transaction): Promise<number | null> {
+  const rows = await readRows(spreadsheetId)
+  const byId = !original.id.startsWith('row-')
+  for (let i = 0; i < rows.length; i++) {
+    const tx = rowToTx(rows[i], i)
+    if (!tx) continue
+    if (byId ? tx.id === original.id : !String(rows[i][7] ?? '').trim() && sameEntry(tx, original)) return i + 2
+  }
+  return null
+}
+
+/** Sends one local edit. Returns false when the row is no longer in the sheet. */
+export async function pushUpdate(spreadsheetId: string, tx: Transaction, original: Transaction): Promise<boolean> {
+  const rowNumber = await findRow(spreadsheetId, original)
+  if (!rowNumber) return false
+  await updateTransaction(spreadsheetId, { ...tx, rowNumber })
+  return true
+}
+
+/** Sends one local delete. A row that is already gone counts as done. */
+export async function pushDelete(spreadsheetId: string, original: Transaction): Promise<void> {
+  const rowNumber = await findRow(spreadsheetId, original)
+  if (rowNumber) await deleteTransaction(spreadsheetId, { ...original, rowNumber })
 }
 
 export async function updateTransaction(
