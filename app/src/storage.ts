@@ -4,6 +4,7 @@ import type { SpeechDraft } from './speech'
 import { decodeAutoSourceOrder, normalizeAutoSourceOrder, type AutoAiSource } from './ai/source-order'
 import type { PendingBatch } from './types'
 import { normalizeBudgetSettings, type BudgetSettings } from './budget'
+import { normalizeLedger, type Ledger } from './ledger'
 
 const KEYS = {
   openRouterKey: 'openrouter_api_key',
@@ -150,6 +151,13 @@ export const storage = {
     }
   },
   setBudgetAlertsSent: (ids: string[]) => set(KEYS.budgetAlertsSent, ids.length ? JSON.stringify(ids) : ''),
+  /** The phone's own copy of one sheet's ledger (see ledger.ts); one key per sheet. */
+  getLedger: async (book: string): Promise<Ledger> => {
+    const json = await get('ledger_v1_' + book)
+    return normalizeLedger(json ? JSON.parse(json) : null, book)
+  },
+  setLedger: (ledger: Ledger) => set('ledger_v1_' + ledger.book, JSON.stringify(ledger)),
+  clearLedger: (book: string) => set('ledger_v1_' + book, ''),
   saveSpeechDraft: (draft: SpeechDraft) => set(KEYS.speechDraft, JSON.stringify(draft)),
   clearSpeechDraft: async (id: string) => {
     if ((await getSpeechDraft())?.id === id) await set(KEYS.speechDraft, '')

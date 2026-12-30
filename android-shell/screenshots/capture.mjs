@@ -510,9 +510,14 @@ try {
   await go('/')
   await click('選取照片')
   await shot('33-review-photo', '收據照片和交易核對', '/review', '核對收據照片', 'details summary')
+  // Local first: the entry is booked on the phone at once. The fixture sheet refuses the write,
+  // so the list shows it waiting to sync, with the records still on the phone.
   await click('確認入帳')
-  await shot('34-review-retry', '待確認清單，寫入結果不明', '/review', '這批已嘗試寫入', 'section [role=status]')
-  await confirmShot('停止重試', '這批可能已入帳', '35-stop-retry-dialog', '停止重試確認', '/review')
+  await screen('/review', '已入帳 1 筆')
+  await go('/list')
+  await shot('34-list-sync-waiting', '明細，等待同步到試算表', '/list', '這次沒同步成功', '[aria-label="同步狀態"]')
+  await go('/settings')
+  await confirmShot('從試算表重新載入', '用 Google 試算表的內容更新', '35-reload-sheet-dialog', '從試算表重新載入確認', '/settings')
 
   await go('/mail')
   await fill('#mail-text', '電子發票\n商家：範例茶舖\n發票號碼 AB-11223344\n2026/11/27\n實付 120')

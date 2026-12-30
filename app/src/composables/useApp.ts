@@ -1,22 +1,35 @@
 import { computed, reactive, ref } from 'vue'
-import { currentMonth, monthKey } from '../dates'
+import { currentMonth, monthKey, nowISO } from '../dates'
+import { App as CapacitorApp } from '@capacitor/app'
 import {
   googleConfigError,
   isGoogleSignedIn,
+  restoreGoogleSession,
   signInWithGoogle,
   signOutGoogle,
 } from '../google/auth'
 import {
-  commitTransactionBatch,
+  appendTransactions,
+  batchTransactions,
   createSpreadsheet,
-  deleteTransaction,
   ensureSheet,
+  findPreviousSpreadsheet,
   listTransactions,
   hasTransactionBatch,
   parseSpreadsheetId,
+  pushDelete,
+  pushUpdate,
   spreadsheetUrl,
-  updateTransaction,
 } from '../google/sheets'
+import {
+  addLocal,
+  deleteLocal,
+  mergePulled,
+  outboxCount,
+  updateLocal,
+  type Ledger,
+  type OutboxOp,
+} from '../ledger'
 import { missingDraftFields } from '../review'
 import { planScreenshot } from '../screenshot'
 import {
@@ -110,6 +123,135 @@ function createAppStore() {
   })
   const pendingBatches = computed(() => queued.value.filter((batch) => batch.book === reviewBook.value))
   const reviewTransactions = computed(() => listedBook.value === reviewBook.value ? state.transactions : [])
+
+  // ── Local-first ledger (ledger.ts) ─────────────────────────────────────────────
+  // Booked entries, edits and deletes are saved on the phone first and show at once; the outbox is
+  // sent to the Google Sheet in the background (after each change, when the app opens or comes back,
+  // and every few minutes). The sheet is read to seed a phone that has no copy yet, or on request.
+  const sync = reactive({ pending: 0, syncing: false, error: '', syncedAt: '', pulledAt: '' })
+  const ledgers = new Map<string, Ledger>()
+  let ledgerLock: Promise<unknown> = Promise.resolve()
+  let sending: OutboxOp | undefined
+  let syncRun: Promise<void> | null = null
+  let syncTimer: ReturnType<typeof setTimeout> | undefined
+
+  async function openLedger(book: string): Promise<Ledger> {
+    const cached = ledgers.get(book)
+    if (cached) return cached
+    const loaded = await storage.getLedger(book)
+    if (!ledgers.has(book)) ledgers.set(book, loaded)
+    return ledgers.get(book)!
+  }
+
+  /** Forgets the in-memory copies so the next read comes from storage (tests, and after storage was cleared). */
+  function resetLedgerCache(): void {
+    ledgers.clear()
+  }
+
+  /** Runs one change to a sheet's local ledger at a time and saves it before the next. */
+  function withLedger(book: string, change: (ledger: Ledger) => Ledger): Promise<Ledger> {
+    const run = ledgerLock.then(async () => {
+      const next = change(await openLedger(book))
+      await storage.setLedger(next)
+      ledgers.set(book, next)
+      return next
+    })
+    ledgerLock = run.catch(() => undefined)
+    return run
+  }
+
+  function showLedger(ledger: Ledger, book: string | null): void {
+    if (ledger.book !== state.spreadsheetId) return
+    sync.pending = outboxCount(ledger)
+    sync.syncedAt = ledger.syncedAt
+    sync.pulledAt = ledger.pulledAt
+    if (book !== reviewBook.value) return
+    state.transactions = ledger.transactions
+    listedBook.value = book
+  }
+
+  async function pushOp(book: string, op: OutboxOp): Promise<void> {
+    if (op.kind === 'append') await appendTransactions(book, op.batchId, op.txs)
+    else if (op.kind === 'update') await pushUpdate(book, op.tx, op.original)
+    else await pushDelete(book, op.original)
+  }
+
+  async function runSync(): Promise<void> {
+    const book = state.spreadsheetId
+    if (!book || !state.signedIn) return
+    if ((await openLedger(book)).outbox.length === 0) return
+    sync.syncing = true
+    try {
+      for (;;) {
+        const op = (await openLedger(book)).outbox[0]
+        if (!op) break
+        sending = op
+        await pushOp(book, op)
+        const next = await withLedger(book, (ledger) => ({
+          ...ledger,
+          outbox: ledger.outbox.filter((item) => item !== op),
+          syncedAt: ledger.outbox.length === 1 ? nowISO() : ledger.syncedAt,
+        }))
+        sending = undefined
+        showLedger(next, reviewBook.value)
+      }
+      if (book === state.spreadsheetId) sync.error = ''
+    } catch (err) {
+      if (book === state.spreadsheetId) sync.error = err instanceof Error ? err.message : String(err)
+    } finally {
+      sending = undefined
+      sync.syncing = false
+    }
+  }
+
+  /** Sends everything waiting to the sheet. Never throws; a failure stays in sync.error for the next try. */
+  function syncNow(): Promise<void> {
+    if (syncTimer) {
+      clearTimeout(syncTimer)
+      syncTimer = undefined
+    }
+    if (!syncRun) syncRun = runSync().finally(() => { syncRun = null })
+    return syncRun
+  }
+
+  function scheduleSync(delay = 1500): void {
+    if (syncTimer) clearTimeout(syncTimer)
+    syncTimer = setTimeout(() => {
+      syncTimer = undefined
+      void syncNow()
+    }, delay)
+  }
+
+  /** Sync when the app comes back to the screen and every few minutes while it is open. */
+  function startAutoSync(): () => void {
+    const timer = setInterval(() => { void syncNow() }, 5 * 60 * 1000)
+    let listener: { remove: () => Promise<void> } | undefined
+    void CapacitorApp.addListener('appStateChange', ({ isActive }) => { if (isActive) void syncNow() })
+      .then((handle) => { listener = handle })
+      .catch(() => undefined)
+    return () => {
+      clearInterval(timer)
+      void listener?.remove()
+    }
+  }
+
+  /** Reads the sheet again (edits made in Google Sheets) and keeps what this phone has not sent yet. */
+  async function reloadFromSheet(): Promise<void> {
+    const book = reviewBook.value
+    const id = state.spreadsheetId
+    if (!id) throw new Error('還沒有選擇試算表。')
+    if (!state.signedIn) throw new Error('請先用 Google 登入。')
+    state.loading = true
+    try {
+      const pulled = await listTransactions(id)
+      const next = await withLedger(id, (ledger) => mergePulled(ledger, pulled, nowISO()))
+      showLedger(next, book)
+      void checkBudgetAlerts(next.transactions, currentMonth()).catch(() => {})
+    } finally {
+      state.loading = false
+    }
+    scheduleSync(0)
+  }
 
   async function persistQueue(next: PendingBatch[]): Promise<void> {
     await storage.setPendingBatches(next)
@@ -412,17 +554,40 @@ function createAppStore() {
         .catch(() => undefined)
     }
 
-    const signedIn = await isGoogleSignedIn()
+    // With a cached account, renew the session silently (see restoreGoogleSession); asking
+    // isLoggedIn() first would log out an expired session and block silent sign-in.
+    const signedIn = email ? (await restoreGoogleSession()) !== 'signed-out' : await isGoogleSignedIn()
     state.signedIn = signedIn
+    if (signedIn && !state.spreadsheetId) await reconnectPreviousBook()
     if (signedIn && state.spreadsheetId) {
       try {
         await refreshTransactions()
       } catch (err) {
         state.error = err instanceof Error ? err.message : String(err)
       }
+      void syncNow()
     } else if (!signedIn) {
       state.transactions = []
       listedBook.value = null
+    }
+  }
+
+  /**
+   * After a reinstall the saved sheet can be gone while Google still has the ledger this app made.
+   * Reconnect to it quietly; when there is none, or Drive cannot be asked, setup stays as it is.
+   */
+  async function reconnectPreviousBook(): Promise<void> {
+    if (state.spreadsheetId) return
+    try {
+      const id = await findPreviousSpreadsheet()
+      if (!id || state.spreadsheetId) return
+      await ensureSheet(id)
+      state.spreadsheetId = id
+      state.spreadsheetUrl = spreadsheetUrl(id)
+      await storage.setSpreadsheetId(id)
+      await storage.setSpreadsheetUrl(spreadsheetUrl(id))
+    } catch {
+      // Not found or not reachable: the user picks a sheet on the setup screen as before.
     }
   }
 
@@ -432,6 +597,10 @@ function createAppStore() {
     try {
       state.profile = await signInWithGoogle()
       state.signedIn = true
+      if (!state.spreadsheetId) {
+        await reconnectPreviousBook()
+        if (state.spreadsheetId) await refreshTransactions().catch(() => undefined)
+      }
     } catch (err) {
       state.error = err instanceof Error ? err.message : String(err)
       throw err
@@ -490,6 +659,10 @@ function createAppStore() {
     await createBook()
   }
 
+  /**
+   * Shows the phone's ledger for the current sheet. Only a phone with no copy yet reads the sheet,
+   * once; after that the phone's copy is what the app shows.
+   */
   async function refreshTransactions(): Promise<void> {
     const book = reviewBook.value
     const id = state.spreadsheetId
@@ -497,29 +670,39 @@ function createAppStore() {
       state.transactions = []
       return
     }
-    state.loading = true
-    try {
-      const transactions = await listTransactions(id)
-      if (book === reviewBook.value && id === state.spreadsheetId && state.signedIn) {
-        state.transactions = transactions
-        listedBook.value = book
-        // Budget reminders are a side effect; a failure must never break loading the ledger.
-        void checkBudgetAlerts(transactions, currentMonth()).catch(() => {})
+    let current = await openLedger(id)
+    showLedger(current, book)
+    if (!current.pulledAt && state.signedIn) {
+      state.loading = true
+      try {
+        const pulled = await listTransactions(id)
+        current = await withLedger(id, (ledger) => mergePulled(ledger, pulled, nowISO()))
+      } finally {
+        state.loading = false
       }
-    } finally {
-      state.loading = false
+      showLedger(current, book)
+    }
+    if (book === reviewBook.value && id === state.spreadsheetId && state.signedIn) {
+      // Budget reminders are a side effect; a failure must never break loading the ledger.
+      void checkBudgetAlerts(current.transactions, currentMonth()).catch(() => {})
     }
   }
 
   async function confirmPendingBatch(id: string) {
-    return changeQueue(reviewBook.value, async () => {
+    return changeQueue(reviewBook.value, async (book) => {
       const batch = pendingBatch(id)
       if (batch.drafts.some((draft) => missingDraftFields(draft, batch.source).length)) {
         throw new Error('請先補齊待確認欄位。')
       }
-      // Persist the intent before the write; retries after a restart use the same batch and payload.
-      if (!batch.submitted) await replaceBatch(batch, { ...batch, submitted: true })
-      const result = await commitTransactionBatch(state.spreadsheetId, batch)
+      // Saved on the phone first; the outbox sends it to the sheet under the batch's commit marker,
+      // so a retry or a restart never writes it twice.
+      let added = 0
+      const next = await withLedger(state.spreadsheetId, (ledger) => {
+        const result = addLocal(ledger, batch.id, batchTransactions(batch))
+        added = result.added
+        return result.ledger
+      })
+      showLedger(next, book)
       const warnings: string[] = []
       if (batch.receipt) {
         try {
@@ -534,48 +717,43 @@ function createAppStore() {
       } catch {
         warnings.push('已入帳，但未能清除這台裝置的待確認項目；再次確認不會重複寫入。')
       }
-      try {
-        await refreshTransactions()
-      } catch {
-        warnings.push('已入帳，但無法更新明細；請稍後重新整理。')
+      if (added) {
+        void checkBudgetAlerts(next.transactions, currentMonth()).catch(() => {})
+        scheduleSync()
       }
-      return { result, count: batch.drafts.length, warnings }
+      return { result: added ? 'saved' as const : 'already-written' as const, count: batch.drafts.length, warnings }
     })
   }
 
   async function saveTransaction(tx: Transaction): Promise<void> {
     if (!state.spreadsheetId) throw new Error('還沒有選擇試算表。')
-    state.loading = true
     state.error = ''
     try {
-      await updateTransaction(state.spreadsheetId, tx)
-      await refreshTransactions()
+      const next = await withLedger(state.spreadsheetId, (ledger) => updateLocal(ledger, tx, sending))
+      showLedger(next, reviewBook.value)
+      scheduleSync()
     } catch (err) {
       state.error = err instanceof Error ? err.message : String(err)
       throw err
-    } finally {
-      state.loading = false
     }
   }
 
   async function removeTransaction(tx: Transaction): Promise<void> {
     if (!state.spreadsheetId) throw new Error('還沒有選擇試算表。')
-    state.loading = true
     state.error = ''
     try {
-      await deleteTransaction(state.spreadsheetId, tx)
-      await refreshTransactions()
+      const next = await withLedger(state.spreadsheetId, (ledger) => deleteLocal(ledger, tx.id, sending))
+      showLedger(next, reviewBook.value)
+      scheduleSync()
       // The photo belongs to the whole confirmation; remove it with the last row of that batch.
       const batchId = batchIdOf(tx.id)
-      if (receiptFiles.has(batchId) && !state.transactions.some((item) => batchIdOf(item.id) === batchId)) {
+      if (receiptFiles.has(batchId) && !next.transactions.some((item) => batchIdOf(item.id) === batchId)) {
         receiptFiles.delete(batchId)
         await receiptArchive.remove(batchId).catch(() => undefined)
       }
     } catch (err) {
       state.error = err instanceof Error ? err.message : String(err)
       throw err
-    } finally {
-      state.loading = false
     }
   }
 
@@ -678,6 +856,11 @@ function createAppStore() {
   }
 
   return {
+    sync,
+    syncNow,
+    startAutoSync,
+    reloadFromSheet,
+    resetLedgerCache,
     state,
     configError,
     hasSheet,

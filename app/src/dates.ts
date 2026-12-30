@@ -62,3 +62,13 @@ export function formatTWD(amount: number): string {
 export function formatTWDPlain(amount: number): string {
   return new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 }).format(Math.round(amount))
 }
+
+/** "12/30 10:59" in Taiwan time for an ISO timestamp; '' when empty or unreadable. */
+export function formatSyncTime(iso: string, timeZone = TIME_ZONE): string {
+  const date = new Date(iso)
+  if (!iso || Number.isNaN(date.getTime())) return ''
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(date).map((p) => [p.type, p.value]))
+  return `${Number(parts.month)}/${Number(parts.day)} ${parts.hour}:${parts.minute}`
+}

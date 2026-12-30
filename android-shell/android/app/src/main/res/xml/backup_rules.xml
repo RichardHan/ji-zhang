@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 11 and earlier. Back up only the app's small settings files: which Google Sheet is the
+  ledger, AI and reminder settings, and items still waiting to be confirmed. Booked entries live in
+  that sheet, not on the phone. Google sign-in tokens (GOOGLE_LOGIN_*), receipt photos and
+  downloaded AI models stay out: tokens must not come back on another install, and large files
+  would push the backup over Android's 25 MB limit, which skips the whole backup.
+-->
+<full-backup-content>
+    <include domain="sharedpref" path="CapacitorStorage.xml" />
+    <include domain="sharedpref" path="jizhang_notification_capture.xml" />
+    <include domain="sharedpref" path="meal_reminder.xml" />
+</full-backup-content>

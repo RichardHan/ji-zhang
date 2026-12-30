@@ -15,6 +15,7 @@ const app = useApp()
 const { state, hasSheet, hydrate } = app
 let stopNotifications: (() => void) | undefined
 let stopMealSync: (() => void) | undefined
+let stopAutoSync: (() => void) | undefined
 const route = useRoute()
 const router = useRouter()
 const bare = computed(() => Boolean(route.meta.bare))
@@ -77,6 +78,8 @@ onUnmounted(() => {
 onMounted(async () => {
   await hydrate()
   maybeRedirect()
+  // Entries saved on the phone go to the Google Sheet when the app comes back and every few minutes.
+  stopAutoSync = app.startAutoSync()
   // Payment notifications captured while the app was closed enter the 待確認 list now.
   stopNotifications = watchCapturedNotifications(app)
   // Lets the missed-meal reminder skip meals that are already recorded.
@@ -88,7 +91,7 @@ onMounted(async () => {
   if ((shareRoute.value || peekQuick()) && state.signedIn && hasSheet.value) await router.replace(routeAfterSetup(shareRoute.value))
 })
 
-onUnmounted(() => { stopNotifications?.(); stopMealSync?.() })
+onUnmounted(() => { stopNotifications?.(); stopMealSync?.(); stopAutoSync?.() })
 
 watch(
   () => [state.ready, state.signedIn, hasSheet.value, route.name],

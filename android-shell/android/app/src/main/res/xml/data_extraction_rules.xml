@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later; same files as backup_rules.xml. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="CapacitorStorage.xml" />
+        <include domain="sharedpref" path="jizhang_notification_capture.xml" />
+        <include domain="sharedpref" path="meal_reminder.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="CapacitorStorage.xml" />
+        <include domain="sharedpref" path="jizhang_notification_capture.xml" />
+        <include domain="sharedpref" path="meal_reminder.xml" />
+    </device-transfer>
+</data-extraction-rules>

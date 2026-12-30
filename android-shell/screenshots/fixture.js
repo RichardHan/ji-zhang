@@ -53,6 +53,10 @@
       }
       return Response.json({ error: { message: '範例：未收到寫入結果' } }, { status: 503 })
     }
+    // Reconnecting to a ledger this app made before (fresh install): the gallery account has none.
+    if (url.origin === 'https://www.googleapis.com' && path === '/drive/v3/files' && req.method === 'GET') {
+      return Response.json({ files: [] })
+    }
     if (url.origin === 'https://openrouter.ai' && path === '/api/v1/models' && req.method === 'GET') {
       return Response.json({ data: [
         { id: 'fixture/free-text:free', name: '範例免費文字模型', pricing: { prompt: '0', completion: '0' },
