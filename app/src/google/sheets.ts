@@ -1,4 +1,5 @@
 import { HEADERS, SHEET_NAME, SPREADSHEET_TITLE } from '../constants'
+import { notifiedByWithParser } from '../notificationDedupe'
 import { nowISO } from '../dates'
 import type { DraftTransaction, PendingBatch, Transaction, TxType } from '../types'
 import { getAccessToken, refreshAccessToken } from './auth'
@@ -244,9 +245,7 @@ export function batchTransactions(
   batch: Pick<PendingBatch, 'id' | 'drafts'> & Partial<Pick<PendingBatch, 'source' | 'time' | 'invoiceNumber' | 'notifications'>>,
   createdAt = nowISO(),
 ): Transaction[] {
-  const notifiedBy = batch.notifications?.length
-    ? [...new Set(batch.notifications.map((item) => item.app))].join('、')
-    : undefined
+  const notifiedBy = batch.notifications?.length ? notifiedByWithParser(batch.notifications) : undefined
   return batch.drafts.map((draft, index) => ({
     ...draft, createdAt, id: `${batch.id}-${index + 1}`,
     source: batch.source, time: batch.time, invoiceNumber: batch.invoiceNumber, notifiedBy,

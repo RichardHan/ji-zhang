@@ -62,6 +62,10 @@ export interface NotificationSeen {
   charge: string
   merchant: string
   fingerprint: string
+  /** How the amount was read: by the on-phone rules or by the AI retry. Missing on older records. */
+  parsedBy?: 'rule' | 'ai'
+  /** Model that answered when parsedBy is 'ai'. */
+  model?: string
 }
 
 export interface PendingBatch {

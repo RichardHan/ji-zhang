@@ -57,3 +57,10 @@ test('an availability error falls through and a final model error is not hidden'
   const { sources } = fixture({ local: async () => { throw Error('model probe') }, nano: disabled, failure: 'openrouter' })
   await assert.rejects(runAutoSources(['local', 'nano', 'openrouter'], true, sources), /mock failure/)
 })
+
+test('a failing source is reported before the next one is tried', async () => {
+  const { sources } = fixture({ failure: 'local' })
+  const steps = []
+  assert.equal(await runAutoSources(undefined, true, sources, step => steps.push(step)), 'nano')
+  assert.deepEqual(steps, ['本機 LiteRT-LM 失敗，換下一個來源'])
+})

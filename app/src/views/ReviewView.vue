@@ -5,6 +5,7 @@ import { useApp } from '../composables/useApp'
 import { formatTWD } from '../dates'
 import { missingDraftFields, similarTransactionKey, validReviewAmount } from '../review'
 import { sameChargeKey } from '../notification'
+import { notificationParseLine } from '../notificationDedupe'
 import type { DraftTransaction, ReviewSource } from '../types'
 import { sourceLabels } from '../sources'
 
@@ -143,7 +144,8 @@ function stopRetry(id: string) {
         <img :src="receiptPreviews.get(batch.id)" alt="本次收據照片" style="width: 100%; max-height: 42vh; object-fit: contain" />
       </details>
       <p v-if="batch.notice" class="banner warn" role="status" style="white-space: pre-line">{{ batch.notice }}</p>
-      <small v-if="batch.modelUsed" class="muted">模型：{{ batch.modelUsed }}</small>
+      <small v-if="batch.source === 'notification' && batch.notifications && notificationParseLine(batch.notifications)">{{ notificationParseLine(batch.notifications) }}</small>
+      <small v-else-if="batch.modelUsed" class="muted">模型：{{ batch.modelUsed }}</small>
       <p v-if="batch.submitted" class="banner warn" role="status">
         這批已嘗試寫入。如果上次結果不明，可以安全重試；不會重複入帳。
       </p>
