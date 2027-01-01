@@ -13,6 +13,7 @@ import {
   refreshCaptureStatus,
 } from '../notificationCapture'
 import { storage } from '../storage'
+import { clearNotificationLog, loadNotificationLog, notificationLog } from '../notificationLog'
 
 const app = useApp()
 const error = ref('')
@@ -109,6 +110,19 @@ function addCustom() {
 
 function openSystem(action: () => Promise<void>) {
   return run(action)
+}
+
+const showLog = ref(false)
+
+async function toggleLog() {
+  if (!showLog.value) await loadNotificationLog()
+  showLog.value = !showLog.value
+}
+
+function logTime(at: number): string {
+  return new Intl.DateTimeFormat('zh-TW', {
+    timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(new Date(at))
 }
 
 async function toggleAi(event: Event) {
@@ -225,6 +239,19 @@ onUnmounted(() => {
           <input type="checkbox" :checked="aiFallback" @change="toggleAi" />
           讀不到金額時改用 AI 再試（依設定的 AI 來源；自動或 OpenRouter 會把這則通知文字送到雲端）
         </label>
+        <p class="muted small">每筆推播會記下是用規則還是 AI 讀的，AI 沒回應或失敗也會記下來，只存在手機上。</p>
+        <div class="row">
+          <button type="button" class="btn secondary" @click="toggleLog">{{ showLog ? '收起推播紀錄' : '查看推播紀錄' }}</button>
+          <button v-if="showLog && notificationLog.length" type="button" class="btn ghost" @click="clearNotificationLog">清除紀錄</button>
+        </div>
+        <template v-if="showLog">
+          <p v-if="!notificationLog.length" class="muted small">還沒有紀錄。</p>
+          <ul v-else class="small status-list">
+            <li v-for="(entry, index) in notificationLog" :key="entry.at + '-' + index">
+              <span class="muted">{{ logTime(entry.at) }} {{ entry.app }}</span><br />{{ entry.text }}
+            </li>
+          </ul>
+        </template>
       </div>
     </template>
 

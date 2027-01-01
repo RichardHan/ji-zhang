@@ -3,6 +3,7 @@ import { LocalProvider } from './local'
 import { OpenRouterProvider, type OpenRouterSettings } from './openrouter'
 import type { MonthInsightInput, ParseResult } from './types'
 import { runAutoSources, type AutoAiSource } from './source-order'
+import { aiStep } from './trace'
 
 export type {
   ParseResult,
@@ -71,7 +72,7 @@ async function runChain<T>(
     local: { isAvailable: () => litert.isAvailable(), run: () => run(litert) },
     nano: { isAvailable: () => nano.isAvailable(), run: () => run(nano) },
     openrouter: { isAvailable: () => cloud.isAvailable(), run: () => run(cloud) },
-  })
+  }, aiStep)
 }
 
 export async function parseText(settings: ResolveOptions, input: string): Promise<ParseResult> {

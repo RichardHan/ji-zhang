@@ -34,11 +34,13 @@ import { missingDraftFields } from '../review'
 import { planScreenshot } from '../screenshot'
 import {
   notificationSourcesDetail,
+  notifiedBy,
   planNotification,
   taipeiClock,
   type NotificationPlan,
 } from '../notificationDedupe'
 import { storage } from '../storage'
+import { addNotificationLog } from '../notificationLog'
 import { checkBudgetAlerts } from '../budgetAlert'
 import { receiptArchive } from '../receiptArchive'
 import { batchIdOf } from '../csvExport'
@@ -369,6 +371,10 @@ function createAppStore() {
           mailDetail: notificationSourcesDetail(plan.notifications),
           notice: notice || undefined,
         })
+        if (!plan.repeat) {
+          void addNotificationLog(notifiedBy(plan.notifications).replace(/、/g, '＋'),
+            '已合併成一筆' + (plan.draft.amount ? ' $' + plan.draft.amount.toLocaleString('en-US') : '') + (plan.draft.note ? ' ' + plan.draft.note : ''))
+        }
         return plan.repeat ? 'repeat' : 'merged'
       }
       const notice = [plan.notice, extra.notice].filter(Boolean).join('\n')

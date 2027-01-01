@@ -140,6 +140,7 @@ async function onDelete(t: Transaction) {
         <div>
           <div>{{ t.note || t.category }}</div>
           <div class="meta">{{ t.date }} · {{ t.category }}{{ t.account ? ' · ' + t.account : '' }}</div>
+          <div v-if="t.notifiedBy" class="meta">通知：{{ t.notifiedBy }}</div>
           <div class="meta">
             <button type="button" class="link" @click="startEdit(t)">修改</button>
             ·

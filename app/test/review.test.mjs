@@ -739,9 +739,9 @@ test('pushes from two apps for one charge become one pending record and one shee
 
   await confirm(batch.id)
   const [row] = ledger.get(book).rows
-  assert.deepEqual(row.slice(8), ['notification', '12:30', '', 'LINE Pay、國泰世華 CUBE'])
+  assert.deepEqual(row.slice(8), ['notification', '12:30', '', 'LINE Pay（規則）、國泰世華 CUBE（規則）'])
   const [booked] = app.state.transactions
-  assert.deepEqual([booked.source, booked.time, booked.notifiedBy], ['notification', '12:30', 'LINE Pay、國泰世華 CUBE'])
+  assert.deepEqual([booked.source, booked.time, booked.notifiedBy], ['notification', '12:30', 'LINE Pay（規則）、國泰世華 CUBE（規則）'])
 
   // A third app pushes the same charge after it was booked: a separate record that says so.
   const late = { id: 'f'.repeat(64), packageName: 'com.esunbank', title: '玉山銀行', text: '您的卡片末4碼0000，於2026/12/06 12:33消費NT$120。', postedAt: Date.parse('2026-12-06T12:33:00+08:00') }

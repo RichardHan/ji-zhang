@@ -5,6 +5,7 @@ import { decodeAutoSourceOrder, normalizeAutoSourceOrder, type AutoAiSource } fr
 import type { PendingBatch } from './types'
 import { normalizeBudgetSettings, type BudgetSettings } from './budget'
 import { normalizeLedger, type Ledger } from './ledger'
+import type { NotificationLogEntry } from './notificationLog'
 
 const KEYS = {
   openRouterKey: 'openrouter_api_key',
@@ -31,6 +32,7 @@ const KEYS = {
   notificationAiFallback: 'notification_ai_fallback',
   budgetSettings: 'monthly_budget_settings',
   budgetAlertsSent: 'monthly_budget_alerts_sent',
+  notificationLog: 'notification_parse_log',
 } as const
 
 async function get(key: string): Promise<string> {
@@ -151,6 +153,18 @@ export const storage = {
     }
   },
   setBudgetAlertsSent: (ids: string[]) => set(KEYS.budgetAlertsSent, ids.length ? JSON.stringify(ids) : ''),
+  getNotificationLog: async (): Promise<NotificationLogEntry[]> => {
+    try {
+      const value = JSON.parse(await get(KEYS.notificationLog) || '[]')
+      return Array.isArray(value)
+        ? value.filter((e) => e && typeof e.at === 'number' && typeof e.text === 'string')
+          .map((e) => ({ at: e.at, app: String(e.app ?? ''), text: e.text }))
+        : []
+    } catch {
+      return []
+    }
+  },
+  setNotificationLog: (entries: NotificationLogEntry[]) => set(KEYS.notificationLog, entries.length ? JSON.stringify(entries) : ''),
   /** The phone's own copy of one sheet's ledger (see ledger.ts); one key per sheet. */
   getLedger: async (book: string): Promise<Ledger> => {
     const json = await get('ledger_v1_' + book)

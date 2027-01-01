@@ -35,6 +35,7 @@ export async function runAutoSources<T>(
   order: unknown,
   enableNanoFallback: boolean,
   providers: Record<AutoAiSource, { isAvailable(): Promise<boolean>; run(): Promise<T> }>,
+  onStep: (step: string) => void = () => undefined,
 ): Promise<T> {
   let lastError: unknown
   for (const source of normalizeAutoSourceOrder(order)) {
@@ -44,6 +45,7 @@ export async function runAutoSources<T>(
       if (await provider.isAvailable()) return await provider.run()
     } catch (error) {
       lastError = error
+      onStep(AUTO_SOURCE_LABELS[source] + ' 失敗，換下一個來源')
     }
   }
   if (lastError !== undefined) throw lastError instanceof Error ? lastError : new Error(String(lastError))

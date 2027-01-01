@@ -1,4 +1,5 @@
 import { TIME_ZONE } from './constants'
+import { shortModelName } from './ai/trace'
 import type { DraftTransaction, NotificationSeen, PendingBatch, Transaction } from './types'
 
 // One purchase often produces several push notifications: the wallet (LINE Pay, 街口…),
@@ -188,6 +189,34 @@ function taipeiDate(epochMs: number): string {
 /** 「通知來源：街口支付 · 2026-12-06 12:30、玉山行動銀行 · 2026-12-06 12:31」 for the review card. */
 export function notificationSourcesDetail(items: readonly NotificationSeen[]): string {
   return '通知來源：' + items.map(item => item.app + ' · ' + taipeiDate(item.postedAt) + ' ' + taipeiClock(item.postedAt)).join('、')
+}
+
+function parserLabel(item: NotificationSeen): string {
+  if (item.parsedBy === 'ai') return 'AI' + (item.model ? '（' + shortModelName(item.model) + '）' : '')
+  return item.parsedBy === 'rule' ? '規則' : ''
+}
+
+/** First notification of each app, in the order they announced the charge. */
+function firstPerApp(items: readonly NotificationSeen[]): NotificationSeen[] {
+  const seen = new Set<string>()
+  return items.filter(item => !seen.has(item.app) && Boolean(seen.add(item.app)))
+}
+
+/** For the sheet's 通知來源 column: "LINE Pay（規則）、玉山行動銀行（AI）"; older records keep plain names. */
+export function notifiedByWithParser(items: readonly NotificationSeen[]): string {
+  return firstPerApp(items).map((item) => {
+    const label = item.parsedBy === 'ai' ? 'AI' + (item.model ? '：' + shortModelName(item.model) : '') : parserLabel(item)
+    return item.app + (label ? '（' + label + '）' : '')
+  }).join('、')
+}
+
+/** One short line for the review card: how it was read, and which apps were merged. */
+export function notificationParseLine(items: readonly NotificationSeen[]): string {
+  const apps = firstPerApp(items)
+  if (!apps.length) return ''
+  if (apps.length === 1) return parserLabel(apps[0]) ? '解析：' + parserLabel(apps[0]) : ''
+  const labels = apps.map(item => parserLabel(item) ? item.app + ' ' + parserLabel(item) : '').filter(Boolean)
+  return '已合併 ' + apps.map(item => item.app).join('＋') + (labels.length ? ' · 解析：' + labels.join('、') : '')
 }
 
 /** Distinct app names, in the order they announced the charge. */

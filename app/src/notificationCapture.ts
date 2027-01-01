@@ -2,7 +2,9 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor
 import { App as CapacitorApp } from '@capacitor/app'
 import { ref, shallowRef, watch } from 'vue'
 import { parseText } from './ai'
-import { withTimeout } from './ai/timeout'
+import { AiTimeoutError, withTimeout } from './ai/timeout'
+import { shortModelName, traceAi } from './ai/trace'
+import { addNotificationLog } from './notificationLog'
 import type { AppStore } from './composables/useApp'
 import {
   PRESET_NOTIFICATION_APPS,
@@ -96,6 +98,11 @@ async function drain(app: AppStore): Promise<number> {
  */
 export const NOTIFICATION_AI_BUDGET_MS = 30_000
 
+function shortReason(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error)
+  return message.replace(/\s+/g, ' ').slice(0, 40) || '未知原因'
+}
+
 /** Exported for tests: the queue is the native plugin in the app. */
 export async function drainNotificationQueue(
   app: Pick<AppStore, 'aiSettings' | 'stageNotification'>,
@@ -103,6 +110,7 @@ export async function drainNotificationQueue(
   useAi: () => Promise<boolean>,
   aiParse: typeof parseText = parseText,
   aiBudgetMs = NOTIFICATION_AI_BUDGET_MS,
+  log: (app: string, text: string) => Promise<void> = addNotificationLog,
 ): Promise<number> {
   const { items } = await queue.pending()
   const done: string[] = []
@@ -110,28 +118,44 @@ export async function drainNotificationQueue(
   const aiFallback = items.length ? await useAi() : false
   try {
     for (const item of items) {
+      const label = appLabel(item.packageName)
       const parsed = parseNotification(item, appFor(item.packageName))
       if (!parsed) {
+        void log(label, '略過：不是完成的消費')
         done.push(item.id)
         continue
       }
       let { draft, notice } = parsed
       let foreign = parsed.foreign
       let modelUsed: string | undefined
+      let parsedBy: 'rule' | 'ai' = 'rule'
+      let result = draft.amount ? '規則讀到' : foreign ? '規則讀到外幣 ' + foreign + '，請自己換算' : '規則讀不到金額'
       // A known foreign amount stays for the person to convert; the AI must not turn it into TWD.
       if (!draft.amount && !foreign && aiFallback) {
+        const steps: string[] = []
         try {
-          const result = await withTimeout(aiParse(app.aiSettings(), [item.title, item.text].join('\n')), aiBudgetMs)
-          const first = result.transactions[0]
+          const ai = await traceAi(
+            () => withTimeout(aiParse(app.aiSettings(), [item.title, item.text].join('\n')), aiBudgetMs),
+            step => steps.push(step),
+          )
+          const first = ai.transactions[0]
           if (first?.amount) {
             draft = { ...draft, ...first, date: first.date || draft.date, note: first.note || draft.note }
             notice = 'AI 解析的推播，請核對金額與商家。'
-            modelUsed = result.modelUsed
+            modelUsed = ai.modelUsed
             foreign = undefined
+            parsedBy = 'ai'
+            result = 'AI 讀到' + (modelUsed ? '（' + shortModelName(modelUsed) + '）' : '')
+          } else {
+            result = 'AI 也讀不到金額'
           }
-        } catch {
+        } catch (error) {
           // Failed or timed out: keep the regex draft; the review card asks for the missing amount.
+          result = error instanceof AiTimeoutError
+            ? 'AI ' + Math.round(aiBudgetMs / 1000) + ' 秒沒回應，改用規則結果'
+            : 'AI 失敗（' + shortReason(error) + '），改用規則結果'
         }
+        if (steps.length) result = steps.join('；') + '；' + result
       }
       try {
         const outcome = await app.stageNotification(draft, {
@@ -142,8 +166,13 @@ export async function drainNotificationQueue(
           charge: notificationChargeKey(draft, foreign),
           merchant: draft.note,
           fingerprint: parsed.fingerprint,
+          parsedBy,
+          ...(modelUsed ? { model: modelUsed } : {}),
         }, { notice, modelUsed })
         if (outcome === 'added') added++
+        const what = [draft.amount ? '$' + draft.amount.toLocaleString('en-US') : '', draft.note].filter(Boolean).join(' ')
+        void log(label, [result + (what ? ' ' + what : ''), draft.amount ? '' : '請你補金額',
+          outcome === 'repeat' ? '同一則通知，只記一次' : outcome === 'merged' ? '和同一筆合併' : ''].filter(Boolean).join('，'))
         done.push(item.id)
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)

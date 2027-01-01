@@ -1,5 +1,6 @@
 import type { ModelSelectionMode } from '../types'
-import { fetchWithTimeout, OPENROUTER_REQUEST_TIMEOUT_MS } from './timeout'
+import { AiTimeoutError, fetchWithTimeout, OPENROUTER_REQUEST_TIMEOUT_MS } from './timeout'
+import { aiStep, shortModelName } from './trace'
 import { todayISO } from '../dates'
 import type { AiProvider, MonthInsightInput, ParseResult } from './types'
 import { draftsFromModelText, resizeImageDataUrl, textSystemPrompt, visionSystemPrompt } from './parse'
@@ -133,6 +134,10 @@ async function runWithCandidates(
     } catch (err) {
       lastError = err instanceof Error ? err : new Error(String(err))
       const status = (err as HttpError).status
+      const reason = err instanceof AiTimeoutError
+        ? Math.round(OPENROUTER_REQUEST_TIMEOUT_MS / 1000) + ' 秒沒回應'
+        : status ? '錯誤 ' + status : '失敗'
+      aiStep('OpenRouter ' + shortModelName(model) + ' ' + reason)
       if (status === 401) throw lastError
       if (mode === 'manual') break
 
