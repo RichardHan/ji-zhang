@@ -1,4 +1,5 @@
 import type { ModelSelectionMode } from '../types'
+import { fetchWithTimeout, OPENROUTER_REQUEST_TIMEOUT_MS } from './timeout'
 import { todayISO } from '../dates'
 import type { AiProvider, MonthInsightInput, ParseResult } from './types'
 import { draftsFromModelText, resizeImageDataUrl, textSystemPrompt, visionSystemPrompt } from './parse'
@@ -53,7 +54,7 @@ async function complete(options: {
   if (options.useJsonFormat) {
     body.response_format = { type: 'json_object' }
   }
-  const res = await fetch(OPENROUTER, {
+  const res = await fetchWithTimeout(OPENROUTER, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${options.apiKey}`,
@@ -62,7 +63,7 @@ async function complete(options: {
       'X-Title': 'ji-zhang',
     },
     body: JSON.stringify(body),
-  })
+  }, OPENROUTER_REQUEST_TIMEOUT_MS)
   if (!res.ok) {
     let detail = ''
     try {

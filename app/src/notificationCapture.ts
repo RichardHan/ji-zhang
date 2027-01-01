@@ -2,6 +2,7 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor
 import { App as CapacitorApp } from '@capacitor/app'
 import { ref, shallowRef, watch } from 'vue'
 import { parseText } from './ai'
+import { withTimeout } from './ai/timeout'
 import type { AppStore } from './composables/useApp'
 import {
   PRESET_NOTIFICATION_APPS,
@@ -88,11 +89,20 @@ async function drain(app: AppStore): Promise<number> {
   return added
 }
 
+/**
+ * The AI retry for one notification gets this long in total (every source and model it tries).
+ * Past it the notification goes to 待確認 as the rules read it, so one stuck model never holds
+ * up the notifications behind it.
+ */
+export const NOTIFICATION_AI_BUDGET_MS = 30_000
+
 /** Exported for tests: the queue is the native plugin in the app. */
 export async function drainNotificationQueue(
-  app: AppStore,
+  app: Pick<AppStore, 'aiSettings' | 'stageNotification'>,
   queue: NotificationQueue,
   useAi: () => Promise<boolean>,
+  aiParse: typeof parseText = parseText,
+  aiBudgetMs = NOTIFICATION_AI_BUDGET_MS,
 ): Promise<number> {
   const { items } = await queue.pending()
   const done: string[] = []
@@ -111,7 +121,7 @@ export async function drainNotificationQueue(
       // A known foreign amount stays for the person to convert; the AI must not turn it into TWD.
       if (!draft.amount && !foreign && aiFallback) {
         try {
-          const result = await parseText(app.aiSettings(), [item.title, item.text].join('\n'))
+          const result = await withTimeout(aiParse(app.aiSettings(), [item.title, item.text].join('\n')), aiBudgetMs)
           const first = result.transactions[0]
           if (first?.amount) {
             draft = { ...draft, ...first, date: first.date || draft.date, note: first.note || draft.note }
@@ -120,7 +130,7 @@ export async function drainNotificationQueue(
             foreign = undefined
           }
         } catch {
-          // Keep the regex draft; the review card asks for the missing amount.
+          // Failed or timed out: keep the regex draft; the review card asks for the missing amount.
         }
       }
       try {
