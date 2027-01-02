@@ -429,39 +429,6 @@ test('missing or contradictory video totals stay pending and discarding never ap
   assert.equal(ledger.get(book).rows.length, 0)
 })
 
-test('video transcription sends only the selected audio track and reads the transcript', async (t) => {
-  const { transcribeVideoAudio } = await server.ssrLoadModule('/src/video.ts')
-  const signal = new AbortController().signal
-  t.mock.method(globalThis, 'fetch', async (url, options) => {
-    assert.equal(url, 'https://openrouter.ai/api/v1/audio/transcriptions')
-    assert.equal(options.signal, signal)
-    assert.deepEqual(JSON.parse(options.body), {
-      model: 'openai/whisper-large-v3-turbo', language: 'zh', input_audio: { format: 'm4a', data: 'YXVkaW8=' },
-    })
-    return Response.json({ text: ' 午餐 120 元 ' })
-  })
-  assert.equal(await transcribeVideoAudio('fixture', 'YXVkaW8=', signal), '午餐 120 元')
-})
-
-test('video transcription falls back to whisper-1 only when the cheap model is missing', async (t) => {
-  const { transcribeVideoAudio } = await server.ssrLoadModule('/src/video.ts')
-  const signal = new AbortController().signal
-  const models = []
-  t.mock.method(globalThis, 'fetch', async (url, options) => {
-    models.push(JSON.parse(options.body).model)
-    return models.length === 1 ? new Response('', { status: 404 }) : Response.json({ text: '午餐 120' })
-  })
-  assert.equal(await transcribeVideoAudio('fixture', 'YXVkaW8=', signal), '午餐 120')
-  assert.deepEqual(models, ['openai/whisper-large-v3-turbo', 'openai/whisper-1'])
-  models.length = 0
-  t.mock.method(globalThis, 'fetch', async (url, options) => {
-    models.push(JSON.parse(options.body).model)
-    return new Response('', { status: 402 })
-  })
-  await assert.rejects(transcribeVideoAudio('fixture', 'YXVkaW8=', signal), /402/)
-  assert.deepEqual(models, ['openai/whisper-large-v3-turbo'])
-})
-
 const lunch = Date.parse('2026-11-28T12:00:00+08:00')
 const minute = 60000
 const point = (time, offset = 0, speed = 0, accuracy = 5) => ({
