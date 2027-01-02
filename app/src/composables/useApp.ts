@@ -480,6 +480,36 @@ function createAppStore() {
     })
   }
 
+  /**
+   * 語音補充 / 拍照補充: replaces one pending draft with the filled-in version. A photo taken
+   * for a record that has none yet becomes its original (kept on the phone, confirmed with the
+   * record); a record that already has one keeps it and the new photo is dropped.
+   */
+  async function supplementPendingDraft(
+    id: string,
+    index: number,
+    draft: DraftTransaction,
+    photo?: { original?: string; preview?: string },
+  ): Promise<void> {
+    let drop = photo?.original
+    try {
+      await changeQueue(reviewBook.value, async () => {
+        const batch = pendingBatch(id)
+        if (batch.submitted || !batch.drafts[index]) throw new Error('這筆記錄已無法修改。')
+        const drafts = batch.drafts.slice()
+        drafts[index] = { ...draft }
+        const keep = photo?.original && !batch.receipt ? photo.original : undefined
+        await replaceBatch(batch, { ...batch, drafts, receipt: batch.receipt ?? keep })
+        if (keep) {
+          drop = undefined
+          if (photo?.preview) receiptPreviews.set(id, photo.preview)
+        }
+      })
+    } finally {
+      if (drop) void receiptArchive.discard(drop).catch(() => undefined)
+    }
+  }
+
   async function discardPendingBatch(id: string): Promise<void> {
     await changeQueue(reviewBook.value, async () => replaceBatch(pendingBatch(id)))
   }
@@ -890,6 +920,7 @@ function createAppStore() {
     stageNotification,
     stageScreenshot,
     editPendingDraft,
+    supplementPendingDraft,
     discardPendingBatch,
     confirmPendingBatch,
     saveTransaction,

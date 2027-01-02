@@ -1,13 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import TransactionForm from '../components/TransactionForm.vue'
 import { useApp } from '../composables/useApp'
 import { formatTWD } from '../dates'
 import { missingDraftFields, similarTransactionKey, validReviewAmount } from '../review'
 import { sameChargeKey } from '../notification'
 import { notificationParseLine } from '../notificationDedupe'
-import type { DraftTransaction, ReviewSource } from '../types'
+import type { DraftTransaction, PendingBatch, ReviewSource } from '../types'
 import { sourceLabels } from '../sources'
+import { bookkeepingSpeech, canUseBookkeepingSpeech } from '../speech'
+import { nativeReceipts, receiptPlugin } from '../receiptInput'
+import { receiptDraft } from '../receipt'
+import { spokenDetail } from '../quickParse'
+import { applySupplement, type FoundDetail } from '../supplement'
+import { hasAnyLocalReady, parseImage } from '../ai'
 
 const duplicateLabels: Record<string, string> = {
   booked: '疑似重複：明細有相同日期、金額和備註',
@@ -18,7 +24,7 @@ const duplicateLabels: Record<string, string> = {
 
 const {
   state, receiptPreviews, reviewBook, reviewBusy, reviewError, pendingBatches, reviewTransactions,
-  refreshTransactions, editPendingDraft, confirmPendingBatch, discardPendingBatch,
+  refreshTransactions, editPendingDraft, supplementPendingDraft, confirmPendingBatch, discardPendingBatch, aiSettings,
 } = useApp()
 const editing = ref<{ batchId: string; index: number; draft: DraftTransaction } | null>(null)
 const error = ref('')
@@ -71,6 +77,226 @@ const batches = computed(() => {
   })
 })
 
+// 確認入帳 no longer makes the card vanish: it turns into a short 「已入帳」 line in the same
+// place, with 復原 for a few seconds, and only then is the record written. The next card
+// slides up gently instead of jumping under the finger, and taps right after a confirm are
+// ignored briefly so a double tap cannot hit the next card.
+const UNDO_MS = 5000
+interface Settled {
+  id: string
+  label: string
+  index: number
+  phase: 'waiting' | 'saving' | 'saved'
+  note?: string
+  timer?: ReturnType<typeof setTimeout>
+}
+const settled = ref<Settled[]>([])
+const cooldown = ref(false)
+let cooldownTimer: ReturnType<typeof setTimeout> | undefined
+let chain: Promise<void> = Promise.resolve()
+
+type Group = (typeof batches.value)[number]
+type Card = { kind: 'batch'; key: string; group: Group } | { kind: 'done'; key: string; item: Settled }
+const cards = computed<Card[]>(() => {
+  const hidden = new Set(settled.value.map((item) => item.id))
+  const list: Card[] = batches.value
+    .filter((group) => !hidden.has(group.batch.id))
+    .map((group) => ({ kind: 'batch', key: group.batch.id, group }))
+  for (const item of [...settled.value].sort((a, b) => a.index - b.index)) {
+    list.splice(Math.min(item.index, list.length), 0, { kind: 'done', key: 'done-' + item.id, item })
+  }
+  return list
+})
+
+function money(draft: DraftTransaction): string {
+  return validReviewAmount(draft.amount) ? `${draft.type === '收入' ? '+' : '-'}${formatTWD(draft.amount)}` : ''
+}
+
+function batchLabel(batch: PendingBatch): string {
+  const first = batch.drafts[0]
+  if (!first) return ''
+  const text = [first.note || first.category, money(first)].filter(Boolean).join(' ')
+  return batch.drafts.length > 1 ? `${text} 等 ${batch.drafts.length} 筆` : text
+}
+
+function startCooldown() {
+  cooldown.value = true
+  clearTimeout(cooldownTimer)
+  cooldownTimer = setTimeout(() => { cooldown.value = false }, 700)
+}
+
+async function storeIdle() {
+  for (let i = 0; i < 75 && (reviewBusy.value || state.loading); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+}
+
+function commit(item: Settled): Promise<void> {
+  clearTimeout(item.timer)
+  item.timer = undefined
+  if (item.phase !== 'waiting') return chain
+  item.phase = 'saving'
+  chain = chain.then(async () => {
+    try {
+      await storeIdle()
+      const { result, warnings: saveWarnings } = await confirmPendingBatch(item.id)
+      item.phase = 'saved'
+      if (result === 'already-written') item.note = '先前已入帳，沒有再寫一次'
+      if (saveWarnings.length) warnings.value = [...warnings.value, ...saveWarnings]
+    } catch (err) {
+      settled.value = settled.value.filter((entry) => entry.id !== item.id)
+      error.value = err instanceof Error ? err.message : String(err)
+    }
+  })
+  return chain
+}
+
+function undo(id: string) {
+  const item = settled.value.find((entry) => entry.id === id)
+  if (!item || item.phase !== 'waiting') return
+  clearTimeout(item.timer)
+  settled.value = settled.value.filter((entry) => entry.id !== id)
+}
+
+function flushWaiting() {
+  for (const item of settled.value) if (item.phase === 'waiting') void commit(item)
+}
+
+function onVisibility() {
+  if (document.visibilityState === 'hidden') flushWaiting()
+}
+
+onMounted(() => document.addEventListener('visibilitychange', onVisibility))
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', onVisibility)
+  clearTimeout(cooldownTimer)
+  flushWaiting()
+})
+
+// 語音補充 / 拍照補充: say a sentence or take a photo for the card you are looking at; what it
+// names fills the note (and category, payment method) of that card. The amount from the bank
+// stays. Photos are read only on the phone: the OCR rules, plus an on-device model if ready.
+const helping = ref('')
+const helpKind = ref<'voice' | 'photo' | ''>('')
+const helpResults = reactive(new Map<string, { filled: string[]; heard?: string; notice?: string; error?: string }>())
+const localReady = ref(false)
+const rowKey = (id: string, index: number) => `${id}:${index}`
+
+onMounted(async () => {
+  try {
+    localReady.value = await hasAnyLocalReady({
+      aiProvider: state.aiProvider,
+      localModelId: state.localModelId,
+      enableNanoFallback: state.enableNanoFallback,
+    })
+  } catch {
+    localReady.value = false
+  }
+})
+
+function currentDraft(id: string, index: number): DraftTransaction | undefined {
+  return pendingBatches.value.find((batch) => batch.id === id)?.drafts[index]
+}
+
+function helpBlocked(): boolean {
+  return Boolean(helping.value) || busy.value || cooldown.value || Boolean(editing.value)
+}
+
+async function addByVoice(id: string, index: number) {
+  if (!canUseBookkeepingSpeech || helpBlocked()) return
+  const k = rowKey(id, index)
+  helping.value = k
+  helpKind.value = 'voice'
+  helpResults.delete(k)
+  try {
+    const { text } = await bookkeepingSpeech.recognize({})
+    const heard = text?.trim()
+    if (!heard) {
+      helpResults.set(k, { filled: [], notice: '沒有聽到內容，可以再按一次。' })
+      return
+    }
+    const draft = currentDraft(id, index)
+    if (!draft) return
+    const result = applySupplement(draft, spokenDetail(heard, draft.type, state.transactions))
+    if (!result.filled.length) {
+      helpResults.set(k, { filled: [], heard, notice: '沒有聽出新的內容，可以再說一次，或按「修改」。' })
+      return
+    }
+    await chain
+    await storeIdle()
+    await supplementPendingDraft(id, index, result.draft)
+    helpResults.set(k, { filled: result.filled, heard, notice: result.notice })
+  } catch (err) {
+    helpResults.set(k, { filled: [], error: err instanceof Error ? err.message : '無法使用語音輸入。' })
+  } finally {
+    helping.value = ''
+    helpKind.value = ''
+  }
+}
+
+async function readPhoto(preview: string, text: string, draft: DraftTransaction): Promise<FoundDetail> {
+  const ocr = receiptDraft(text)
+  const found: FoundDetail = {
+    note: ocr.note || undefined,
+    amount: ocr.amount || undefined,
+    date: ocr.date || undefined,
+  }
+  if (!localReady.value || state.aiProvider === 'openrouter') return found
+  try {
+    const known = [draft.type, draft.amount ? `${draft.amount} 元` : '', draft.date ? `日期 ${draft.date}` : ''].filter(Boolean).join('，')
+    const hint = `這筆交易已知：${known}。請讀出店名和買了什麼，簡短寫在 note。`
+    const settings = { ...aiSettings(), aiProvider: state.aiProvider === 'nano' ? 'nano' as const : 'local' as const }
+    const tx = (await parseImage(settings, preview, hint)).transactions[0]
+    if (!tx) return found
+    return {
+      note: tx.note || found.note,
+      category: tx.category && tx.category !== '其他' ? tx.category : undefined,
+      account: tx.account || undefined,
+      amount: found.amount ?? (validReviewAmount(tx.amount) ? tx.amount : undefined),
+      date: found.date || tx.date || undefined,
+    }
+  } catch {
+    return found
+  }
+}
+
+async function addByPhoto(id: string, index: number) {
+  if (!nativeReceipts || helpBlocked()) return
+  const k = rowKey(id, index)
+  helping.value = k
+  helpKind.value = 'photo'
+  helpResults.delete(k)
+  let original: string | undefined
+  try {
+    const photo = await receiptPlugin.select({ camera: true })
+    if (!photo?.preview) {
+      helpResults.set(k, { filled: [], notice: '沒有拍到照片，可以再按一次。' })
+      return
+    }
+    original = photo.original
+    const draft = currentDraft(id, index)
+    if (!draft) return
+    const found = await readPhoto(photo.preview, photo.text ?? '', draft)
+    const latest = currentDraft(id, index) ?? draft
+    const result = applySupplement(latest, found)
+    await chain
+    await storeIdle()
+    const handed = original
+    original = undefined
+    await supplementPendingDraft(id, index, result.draft, { original: handed, preview: photo.preview })
+    helpResults.set(k, {
+      filled: result.filled,
+      notice: [result.notice, result.filled.length ? '' : '照片上沒讀到店名，照片已附上，可以按「修改」自己補。'].filter(Boolean).join(' ') || undefined,
+    })
+  } catch (err) {
+    helpResults.set(k, { filled: [], error: err instanceof Error ? err.message : '無法讀取照片。' })
+  } finally {
+    if (original) void receiptPlugin.discardReceipt({ token: original }).catch(() => undefined)
+    helping.value = ''
+    helpKind.value = ''
+  }
+}
+
 onMounted(async () => {
   if (!reviewBook.value || busy.value) return
   try {
@@ -92,6 +318,7 @@ async function run(action: () => Promise<void>) {
 }
 
 function startEdit(batchId: string, index: number, draft: DraftTransaction) {
+  if (cooldown.value) return
   editing.value = { batchId, index, draft: { ...draft } }
 }
 
@@ -105,17 +332,23 @@ function applyEdit() {
 }
 
 function skip(id: string, index: number) {
+  if (cooldown.value) return
   return run(() => editPendingDraft(id, index))
 }
 
 function confirmBatch(id: string) {
-  return run(async () => {
-    const { result, count, warnings: saveWarnings } = await confirmPendingBatch(id)
-    notice.value = result === 'already-written'
-      ? '這批已入帳，沒有再次寫入。如需更正，請到明細。'
-      : `已入帳 ${count} 筆。`
-    warnings.value = saveWarnings
-  })
+  if (busy.value || cooldown.value || helping.value || settled.value.some((item) => item.id === id)) return
+  const batch = pendingBatches.value.find((item) => item.id === id)
+  if (!batch) return
+  error.value = ''
+  notice.value = ''
+  startCooldown()
+  const index = cards.value.findIndex((card) => card.key === id)
+  settled.value = [...settled.value, { id, label: batchLabel(batch), index: index < 0 ? cards.value.length : index, phase: 'waiting' }]
+  const item = settled.value[settled.value.length - 1]
+  // A retry of a batch whose earlier write is unclear goes straight away; there is nothing to undo.
+  if (batch.submitted) void commit(item)
+  else item.timer = setTimeout(() => { void commit(item) }, UNDO_MS)
 }
 
 function stopRetry(id: string) {
@@ -133,8 +366,21 @@ function stopRetry(id: string) {
     <p v-if="reviewError || error" class="banner error" role="alert">{{ reviewError || error }}</p>
     <p v-if="notice" class="banner ok" role="status">{{ notice }}</p>
     <p v-for="warning in warnings" :key="warning" class="banner warn" role="status">{{ warning }}</p>
-    <p v-if="!batches.length && !reviewError" class="muted">沒有待確認的記錄。</p>
-    <section v-for="{ batch, rows, hasDuplicates, needsInput } in batches" :key="batch.id" class="card stack">
+    <p v-if="!cards.length && !reviewError" class="muted">沒有待確認的記錄。</p>
+    <TransitionGroup tag="div" name="review" class="stack review-list">
+      <template v-for="card in cards" :key="card.key">
+    <div v-if="card.kind === 'done'" class="card done-strip" role="status">
+      <div class="done-text">
+        <strong>已入帳</strong> {{ card.item.label }}
+        <div v-if="card.item.note" class="muted small">{{ card.item.note }}</div>
+      </div>
+      <button v-if="card.item.phase === 'waiting'" type="button" class="btn ghost" @click="undo(card.item.id)">復原</button>
+      <span v-else-if="card.item.phase === 'saving'" class="muted small">寫入中…</span>
+      <span v-else class="done-check" aria-hidden="true">✓</span>
+      <div v-if="card.item.phase === 'waiting'" class="undo-bar" :style="{ animationDuration: UNDO_MS + 'ms' }" />
+    </div>
+    <template v-else>
+    <section v-for="{ batch, rows, hasDuplicates, needsInput } in [card.group]" :key="batch.id" class="card stack">
       <h2 style="margin: 0; font-size: 1rem">{{ sourceLabels[batch.source] }}</h2>
       <small v-if="batch.invoiceNumber">發票號碼 {{ batch.invoiceNumber }}</small>
       <small v-if="batch.mailDetail">{{ batch.mailDetail }}</small>
@@ -171,20 +417,38 @@ function stopRetry(id: string) {
           @submit="applyEdit"
           @cancel="editing = null"
         />
-        <div v-else-if="!batch.submitted" class="row">
-          <button type="button" class="btn ghost" :disabled="busy || !!editing" @click="startEdit(batch.id, index, draft)">修改</button>
-          <button type="button" class="btn ghost" :disabled="busy || !!editing" @click="skip(batch.id, index)">
-            {{ duplicate === 'booked' || duplicate === 'booked-charge' ? '保留原交易並略過' : '略過' }}
-          </button>
-        </div>
+        <template v-else-if="!batch.submitted">
+          <div class="row wrap">
+            <button type="button" class="btn ghost" :disabled="busy || !!editing || !!helping" @click="startEdit(batch.id, index, draft)">修改</button>
+            <button type="button" class="btn ghost" :disabled="busy || !!editing || !!helping" @click="skip(batch.id, index)">
+              {{ duplicate === 'booked' || duplicate === 'booked-charge' ? '保留原交易並略過' : '略過' }}
+            </button>
+          </div>
+          <div v-if="canUseBookkeepingSpeech || nativeReceipts" class="row wrap">
+            <button v-if="canUseBookkeepingSpeech" type="button" class="btn ghost grow" :disabled="busy || !!editing || !!helping" @click="addByVoice(batch.id, index)">
+              {{ helping === rowKey(batch.id, index) && helpKind === 'voice' ? '聽取中…' : '語音補充' }}
+            </button>
+            <button v-if="nativeReceipts" type="button" class="btn ghost grow" :disabled="busy || !!editing || !!helping" @click="addByPhoto(batch.id, index)">{{ helping === rowKey(batch.id, index) && helpKind === 'photo' ? '讀取照片中…' : '拍照補充' }}</button>
+          </div>
+          <template v-if="helpResults.get(rowKey(batch.id, index))">
+            <p v-if="helpResults.get(rowKey(batch.id, index))!.filled.length" class="banner ok small" role="status">
+              已補上{{ helpResults.get(rowKey(batch.id, index))!.filled.join('、') }}<template v-if="helpResults.get(rowKey(batch.id, index))!.heard">（聽到「{{ helpResults.get(rowKey(batch.id, index))!.heard }}」）</template>，請看一下再確認。
+            </p>
+            <p v-if="helpResults.get(rowKey(batch.id, index))!.notice" class="banner warn small" role="status">{{ helpResults.get(rowKey(batch.id, index))!.notice }}</p>
+            <p v-if="helpResults.get(rowKey(batch.id, index))!.error" class="banner error small" role="alert">{{ helpResults.get(rowKey(batch.id, index))!.error }}</p>
+          </template>
+        </template>
       </div>
-      <button type="button" class="btn accent block" :disabled="busy || needsInput || !!editing" @click="confirmBatch(batch.id)">
+      <button type="button" class="btn accent block" :disabled="busy || needsInput || !!editing || !!helping" @click="confirmBatch(batch.id)">
         {{ batch.submitted ? '重試確認' : batch.source === 'mail-invoice' ? '已付款，確認入帳' : hasDuplicates ? '保留並確認入帳' : '確認入帳' }}
       </button>
       <button v-if="batch.submitted" type="button" class="btn ghost block" :disabled="busy" @click="stopRetry(batch.id)">
         停止重試
       </button>
     </section>
+    </template>
+      </template>
+    </TransitionGroup>
     <router-link to="/">返回記帳</router-link>
   </div>
 </template>
@@ -192,4 +456,38 @@ function stopRetry(id: string) {
 <style scoped>
 .page { gap: 16px; }
 .page-sub, .banner { margin: 0; }
+.wrap { flex-wrap: wrap; }
+.grow { flex: 1 1 0; }
+.review-list { position: relative; }
+.done-strip {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+.done-text { flex: 1; min-width: 0; color: #0b4f45; }
+.done-check { color: var(--accent); font-size: 1.3rem; font-weight: 700; padding: 0 8px; }
+.undo-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  animation: undo-countdown linear forwards;
+}
+@keyframes undo-countdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.review-move { transition: transform 0.35s ease; }
+.review-enter-active { transition: opacity 0.3s ease, transform 0.3s ease; }
+.review-enter-from { opacity: 0; transform: scale(0.98); }
+.review-leave-active { transition: opacity 0.15s ease; position: absolute; left: 0; right: 0; }
+.review-leave-to { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .review-move, .review-enter-active, .review-leave-active { transition: none; }
+  .undo-bar { animation: none; }
+}
 </style>

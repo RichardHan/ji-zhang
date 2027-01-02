@@ -512,8 +512,13 @@ try {
   await shot('33-review-photo', '收據照片和交易核對', '/review', '核對收據照片', 'details summary')
   // Local first: the entry is booked on the phone at once. The fixture sheet refuses the write,
   // so the list shows it waiting to sync, with the records still on the phone.
+  // 語音補充: the fixture transcript fills the note and category of the record on screen.
+  await click('語音補充')
+  await shot('33a-review-voice-detail', '待確認記錄，語音補上備註', '/review', '已補上', '.banner.ok')
+  // 確認入帳 leaves a short 已入帳 line in the card's place, with 復原 for a few seconds.
   await click('確認入帳')
-  await screen('/review', '已入帳 1 筆')
+  await shot('33b-review-confirmed', '確認入帳後，可以復原', '/review', '已入帳', '.done-strip')
+  await until('confirmed record written', () => evaluate(() => !document.querySelector('.done-strip .undo-bar')))
   await go('/list')
   await shot('34-list-sync-waiting', '明細，等待同步到試算表', '/list', '這次沒同步成功', '[aria-label="同步狀態"]')
   await go('/settings')
