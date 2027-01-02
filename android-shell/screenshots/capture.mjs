@@ -513,7 +513,7 @@ try {
   // Local first: the entry is booked on the phone at once. The fixture sheet refuses the write,
   // so the list shows it waiting to sync, with the records still on the phone.
   // 語音補充: the fixture transcript fills the note and category of the record on screen.
-  await click('語音補充')
+  await click('語音')
   await shot('33a-review-voice-detail', '待確認記錄，語音補上備註', '/review', '已補上', '.banner.ok')
   // 確認入帳 leaves a short 已入帳 line in the card's place, with 復原 for a few seconds.
   await click('確認入帳')

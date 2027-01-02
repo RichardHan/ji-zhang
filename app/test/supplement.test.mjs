@@ -67,3 +67,15 @@ test('a photo fills a missing amount and date', () => {
 test('nothing new means nothing filled', () => {
   assert.deepEqual(s.applySupplement(pending({ note: '蝦皮' }), {}).filled, [])
 })
+
+test('spoken padding is dropped, merchant and item stay', () => {
+  const chips = q.spokenDetail('這個是蝦皮的洋芋片', '支出')
+  assert.equal(chips.note, '蝦皮 洋芋片')
+  assert.equal(chips.category, '購物')
+  assert.equal(q.spokenDetail('我在全聯買的衛生紙', '支出').note, '全聯 衛生紙')
+  assert.equal(q.spokenDetail('我在全聯買的衛生紙', '支出').category, '日常')
+  assert.equal(q.spokenDetail('這筆是樂活茶舖的奶茶啦', '支出').note, '樂活茶舖 奶茶')
+  assert.equal(q.spokenDetail('全聯 買菜跟衛生紙', '支出').note, '全聯 買菜跟衛生紙')
+  assert.equal(q.spokenDetail('那個 蝦皮 洋芋片', '支出').note, '蝦皮 洋芋片')
+  assert.equal(q.spokenDetail('這個是', '支出').note, '')
+})

@@ -418,17 +418,35 @@ function stopRetry(id: string) {
           @cancel="editing = null"
         />
         <template v-else-if="!batch.submitted">
-          <div class="row wrap">
+          <div class="row actions">
             <button type="button" class="btn ghost" :disabled="busy || !!editing || !!helping" @click="startEdit(batch.id, index, draft)">修改</button>
             <button type="button" class="btn ghost" :disabled="busy || !!editing || !!helping" @click="skip(batch.id, index)">
               {{ duplicate === 'booked' || duplicate === 'booked-charge' ? '保留原交易並略過' : '略過' }}
             </button>
-          </div>
-          <div v-if="canUseBookkeepingSpeech || nativeReceipts" class="row wrap">
-            <button v-if="canUseBookkeepingSpeech" type="button" class="btn ghost grow" :disabled="busy || !!editing || !!helping" @click="addByVoice(batch.id, index)">
-              {{ helping === rowKey(batch.id, index) && helpKind === 'voice' ? '聽取中…' : '語音補充' }}
+            <button
+              v-if="canUseBookkeepingSpeech"
+              type="button"
+              class="btn ghost"
+              aria-label="語音補充"
+              title="說一句話補上商家和品項"
+              :disabled="busy || !!editing || !!helping"
+              @click="addByVoice(batch.id, index)"
+            >
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z" /></svg>
+              {{ helping === rowKey(batch.id, index) && helpKind === 'voice' ? '聽取中' : '語音' }}
             </button>
-            <button v-if="nativeReceipts" type="button" class="btn ghost grow" :disabled="busy || !!editing || !!helping" @click="addByPhoto(batch.id, index)">{{ helping === rowKey(batch.id, index) && helpKind === 'photo' ? '讀取照片中…' : '拍照補充' }}</button>
+            <button
+              v-if="nativeReceipts"
+              type="button"
+              class="btn ghost"
+              aria-label="拍照補充"
+              title="拍收據補上商家"
+              :disabled="busy || !!editing || !!helping"
+              @click="addByPhoto(batch.id, index)"
+            >
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3 7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9Zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" /></svg>
+              {{ helping === rowKey(batch.id, index) && helpKind === 'photo' ? '讀取中' : '拍照' }}
+            </button>
           </div>
           <template v-if="helpResults.get(rowKey(batch.id, index))">
             <p v-if="helpResults.get(rowKey(batch.id, index))!.filled.length" class="banner ok small" role="status">
@@ -456,8 +474,9 @@ function stopRetry(id: string) {
 <style scoped>
 .page { gap: 16px; }
 .page-sub, .banner { margin: 0; }
-.wrap { flex-wrap: wrap; }
-.grow { flex: 1 1 0; }
+.actions { flex-wrap: wrap; gap: 8px; }
+.actions .btn { flex: 1 1 0; min-width: max-content; padding: 0 12px; gap: 4px; }
+.icon { width: 20px; height: 20px; fill: currentColor; flex: none; }
 .review-list { position: relative; }
 .done-strip {
   position: relative;

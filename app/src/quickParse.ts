@@ -308,6 +308,20 @@ function dropAmounts(text: string): string {
   return out
 }
 
+// Spoken padding around what was bought: 「這個是蝦皮的洋芋片」 → 「蝦皮 洋芋片」,
+// 「我在全聯買的衛生紙」 → 「全聯 衛生紙」. 買 on its own stays (「全聯 買菜」).
+const SPOKEN_LEAD = /^(?:這一筆|這個|這筆|這|那個|那筆|那|就是|就|剛剛|剛才|其實|我|是|在|啊|嗯|呃|喔|\s)+/
+const SPOKEN_TAIL = /(?:買的|買了|的|啦|喔|哦|囉|了|啊|吧|\s)+$/
+
+function tidySpoken(text: string): string {
+  return text
+    .split(/\s+/)
+    .map((word) => word.replace(SPOKEN_LEAD, '').replace(SPOKEN_TAIL, ''))
+    .join(' ')
+    .replace(/買(?:的|了)(?=\S)/g, ' ')
+    .replace(/(\p{Script=Han}{2,})的(?=\p{Script=Han})/gu, '$1 ')
+}
+
 export interface SpokenDetail {
   /** What was said, without amounts, dates and filler words. Empty when nothing useful was said. */
   note: string
@@ -328,10 +342,11 @@ export function spokenDetail(input: string, type: TxType, history: readonly Quic
   text = dropAmounts(dropAmounts(text.replace(/(?<!\d)711(?!\d)/g, '小七')))
   const accountHit = firstMatch(text, ACCOUNT_WORDS)
   if (accountHit) text = accountHit.text
-  const note = clean(text)
+  const said = clean(text)
+  const note = clean(tidySpoken(said))
   if (!note) return { note: '', account: accountHit?.value }
   const known = history.find((h) => h.type === type && normalizedNote(h.note) === normalizedNote(note))
-  const category = known?.category
-    || (type === '收入' ? firstMatch(note, INCOME_WORDS)?.value : firstMatch(note, CATEGORY_WORDS)?.value)
+  const words = type === '收入' ? INCOME_WORDS : CATEGORY_WORDS
+  const category = known?.category || firstMatch(note, words)?.value || firstMatch(said, words)?.value
   return { note, category: category && category !== '其他' ? category : undefined, account: accountHit?.value ?? known?.account }
 }
