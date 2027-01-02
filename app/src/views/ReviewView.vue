@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import TransactionForm from '../components/TransactionForm.vue'
 import { useApp } from '../composables/useApp'
 import { formatTWD } from '../dates'
@@ -228,6 +228,7 @@ async function addByVoice(id: string, index: number) {
     await storeIdle()
     await supplementPendingDraft(id, index, result.draft)
     helpResults.set(k, { filled: result.filled, heard, notice: result.notice })
+    void keepCardInView(id)
   } catch (err) {
     helpResults.set(k, { filled: [], error: err instanceof Error ? err.message : '無法使用語音輸入。' })
   } finally {
@@ -290,6 +291,7 @@ async function addByPhoto(id: string, index: number) {
       filled: result.filled,
       notice: [result.notice, result.filled.length ? '' : '照片上沒讀到店名，照片已附上，可以按「修改」自己補。'].filter(Boolean).join(' ') || undefined,
     })
+    void keepCardInView(id)
   } catch (err) {
     helpResults.set(k, { filled: [], error: err instanceof Error ? err.message : '無法讀取照片。' })
   } finally {
@@ -324,13 +326,33 @@ function startEdit(batchId: string, index: number, draft: DraftTransaction) {
   editing.value = { batchId, index, draft: { ...draft } }
 }
 
+// Closing the tall edit form (or adding a photo above the row) shifts everything below it, so
+// the next card slid under the screen. Keep this card's 確認入帳 button in view instead; only
+// 確認入帳 and 略過 move on to the next card.
+async function keepCardInView(id: string) {
+  await nextTick()
+  const button = [...document.querySelectorAll<HTMLElement>('[data-confirm]')].find((node) => node.dataset.confirm === id)
+  if (!button) return
+  const box = button.getBoundingClientRect()
+  if (box.top >= 0 && box.bottom <= window.innerHeight) return
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  button.scrollIntoView({ block: 'end', behavior: reduce ? 'auto' : 'smooth' })
+}
+
 function applyEdit() {
   const current = editing.value
   if (!current) return
   return run(async () => {
     await editPendingDraft(current.batchId, current.index, current.draft)
     editing.value = null
+    await keepCardInView(current.batchId)
   })
+}
+
+function cancelEdit() {
+  const current = editing.value
+  editing.value = null
+  if (current) void keepCardInView(current.batchId)
 }
 
 function skip(id: string, index: number) {
@@ -417,7 +439,7 @@ function stopRetry(id: string) {
           submit-label="套用修改"
           :disabled="busy"
           @submit="applyEdit"
-          @cancel="editing = null"
+          @cancel="cancelEdit"
         />
         <template v-else-if="!batch.submitted">
           <div class="row actions">
@@ -459,7 +481,7 @@ function stopRetry(id: string) {
           </template>
         </template>
       </div>
-      <button type="button" class="btn accent block" :disabled="busy || needsInput || !!editing || !!helping" @click="confirmBatch(batch.id)">
+      <button type="button" class="btn accent block confirm-btn" :data-confirm="batch.id" :disabled="busy || needsInput || !!editing || !!helping" @click="confirmBatch(batch.id)">
         {{ batch.submitted ? '重試確認' : batch.source === 'mail-invoice' ? '已付款，確認入帳' : hasDuplicates ? '保留並確認入帳' : '確認入帳' }}
       </button>
       <button v-if="batch.submitted" type="button" class="btn ghost block" :disabled="busy" @click="stopRetry(batch.id)">
@@ -477,6 +499,7 @@ function stopRetry(id: string) {
 .page { gap: 16px; }
 .page-sub, .banner { margin: 0; }
 .actions { flex-wrap: wrap; gap: 8px; }
+.confirm-btn { scroll-margin-bottom: 96px; }
 .actions .btn { flex: 1 1 0; min-width: max-content; padding: 0 12px; gap: 4px; }
 .icon { width: 20px; height: 20px; fill: currentColor; flex: none; }
 .review-list { position: relative; }

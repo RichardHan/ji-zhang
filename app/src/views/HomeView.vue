@@ -365,16 +365,16 @@ const recent = () => state.transactions.slice(0, 5)
         @keydown.ctrl.enter.prevent="parse"
       />
       <input ref="photoInput" class="sr-only" type="file" accept="image/*" @change="onPickPhoto" />
-      <div class="row entry-tools">
-        <button v-if="canUseBookkeepingSpeech" type="button" class="btn ghost" aria-label="使用語音輸入" :disabled="speechBusy || parsing || photoBusy" @click="dictate">
+      <div class="entry-tools">
+        <button v-if="canUseBookkeepingSpeech" type="button" class="btn tonal" aria-label="使用語音輸入" :disabled="speechBusy || parsing || photoBusy" @click="dictate">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z" /></svg>
           {{ listening ? '聽取中' : '語音' }}
         </button>
-        <button type="button" class="btn ghost" aria-label="拍收據" :disabled="parsing || speechBusy || photoReading || photoBusy || reviewBusy || state.loading" @click="nativeReceipts ? takePhoto(true) : photoInput?.click()">
+        <button type="button" class="btn tonal" aria-label="拍收據" :disabled="parsing || speechBusy || photoReading || photoBusy || reviewBusy || state.loading" @click="nativeReceipts ? takePhoto(true) : photoInput?.click()">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3 7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9Zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" /></svg>
           拍照
         </button>
-        <button v-if="nativeReceipts" type="button" class="btn ghost" aria-label="從相簿選收據" :disabled="parsing || speechBusy || photoBusy || reviewBusy || state.loading" @click="takePhoto(false)">
+        <button v-if="nativeReceipts" type="button" class="btn tonal" aria-label="從相簿選收據" :disabled="parsing || speechBusy || photoBusy || reviewBusy || state.loading" @click="takePhoto(false)">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2ZM8.5 13.5l2.5 3 3.5-4.5 4.5 6H5l3.5-4.5Z" /></svg>
           相簿
         </button>
@@ -414,14 +414,37 @@ const recent = () => state.transactions.slice(0, 5)
         {{ parsing ? '解析中…' : '解析並預覽' }}
       </button>
       <p v-if="!canParse()" class="muted small" style="margin: 0">AI 還沒設定好，「午餐 120」這種照樣能記。</p>
-      <button class="btn ghost block" @click="router.push('/add')">改用手動記一筆</button>
+      <button type="button" class="btn text block" @click="router.push('/add')">改用手動記一筆</button>
     </div>
 
-    <router-link v-if="Capacitor.isPluginAvailable('StayLocation')" class="btn ghost block" style="margin-top: 12px" to="/location">停留記帳建議</router-link>
-    <router-link v-if="Capacitor.isPluginAvailable('MealReminder')" class="btn ghost block" style="margin-top: 12px" to="/meal">漏記餐費提醒</router-link>
-    <router-link v-if="Capacitor.isPluginAvailable('VideoReceipt')" class="btn ghost block" style="margin-top: 12px" to="/video">影片記帳</router-link>
-    <router-link class="btn ghost block" style="margin-top: 12px" to="/mail">匯入 Gmail 郵件</router-link>
-    <router-link class="btn ghost block" style="margin-top: 12px" to="/invoice">匯入電子發票／收據</router-link>
+    <h2 class="section-title">更多記帳方式</h2>
+    <nav class="card more-list" aria-label="更多記帳方式">
+      <router-link v-if="Capacitor.isPluginAvailable('StayLocation')" class="more-row" to="/location">
+        <span class="more-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z" /></svg></span>
+        <span class="more-label">停留記帳建議</span>
+        <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.3 6.3 10.7 4.9l7.1 7.1-7.1 7.1-1.4-1.4 5.7-5.7z" /></svg>
+      </router-link>
+      <router-link v-if="Capacitor.isPluginAvailable('MealReminder')" class="more-row" to="/meal">
+        <span class="more-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2Zm6-6V11c0-3.07-1.64-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2Z" /></svg></span>
+        <span class="more-label">漏記餐費提醒</span>
+        <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.3 6.3 10.7 4.9l7.1 7.1-7.1 7.1-1.4-1.4 5.7-5.7z" /></svg>
+      </router-link>
+      <router-link v-if="Capacitor.isPluginAvailable('VideoReceipt')" class="more-row" to="/video">
+        <span class="more-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4Z" /></svg></span>
+        <span class="more-label">影片記帳</span>
+        <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.3 6.3 10.7 4.9l7.1 7.1-7.1 7.1-1.4-1.4 5.7-5.7z" /></svg>
+      </router-link>
+      <router-link class="more-row" to="/mail">
+        <span class="more-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2Zm0 4-8 5-8-5V6l8 5 8-5v2Z" /></svg></span>
+        <span class="more-label">匯入 Gmail 郵件</span>
+        <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.3 6.3 10.7 4.9l7.1 7.1-7.1 7.1-1.4-1.4 5.7-5.7z" /></svg>
+      </router-link>
+      <router-link class="more-row" to="/invoice">
+        <span class="more-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 17H6v-2h12v2Zm0-4H6v-2h12v2Zm0-4H6V7h12v2ZM3 22l1.5-1.5L6 22l1.5-1.5L9 22l1.5-1.5L12 22l1.5-1.5L15 22l1.5-1.5L18 22l1.5-1.5L21 22V2l-1.5 1.5L18 2l-1.5 1.5L15 2l-1.5 1.5L12 2l-1.5 1.5L9 2 7.5 3.5 6 2 4.5 3.5 3 2v20Z" /></svg></span>
+        <span class="more-label">匯入電子發票／收據</span>
+        <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.3 6.3 10.7 4.9l7.1 7.1-7.1 7.1-1.4-1.4 5.7-5.7z" /></svg>
+      </router-link>
+    </nav>
 
     <div style="margin-top: 24px">
       <div class="row space">
@@ -448,7 +471,62 @@ const recent = () => state.transactions.slice(0, 5)
 .title-row { align-items: center; }
 .pending-btn { min-height: 40px; padding: 0 14px; }
 .chip { text-decoration: none; color: var(--ink); }
-.entry-tools { gap: 8px; }
-.entry-tools .btn { flex: 1 1 0; min-width: max-content; padding: 0 12px; gap: 4px; }
+.ai-box { gap: 14px; }
+.ai-box textarea {
+  width: 100%;
+  min-height: 96px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background: var(--bg);
+  padding: 14px 16px;
+  font-size: 1.05rem;
+  line-height: 1.5;
+  resize: none;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+.ai-box textarea::placeholder { color: var(--muted); }
+.ai-box textarea:focus {
+  background: #fff;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.entry-tools { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.btn.tonal {
+  min-height: 44px;
+  padding: 0 12px;
+  gap: 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: #0b4f45;
+}
+.btn.text { background: transparent; color: var(--accent); min-height: 44px; }
+.ai-box .btn.accent:disabled { opacity: 1; background: var(--bg-deep); color: var(--muted); }
 .icon { width: 20px; height: 20px; fill: currentColor; flex: none; }
+.section-title { margin: 24px 4px 10px; font-size: 0.95rem; color: var(--muted); font-weight: 600; }
+.more-list { padding: 4px 0; }
+.more-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  padding: 0 16px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.more-row + .more-row { border-top: 1px solid var(--line); }
+.more-row:active { background: var(--bg); }
+.more-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  flex: none;
+}
+.more-icon svg { width: 20px; height: 20px; fill: currentColor; }
+.more-label { flex: 1; font-weight: 500; }
+.chev { width: 20px; height: 20px; fill: var(--muted); flex: none; }
 </style>

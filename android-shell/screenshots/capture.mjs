@@ -448,6 +448,13 @@ try {
   await click('修改')
   await shot('12-review-edit', '修改待確認交易', '/review', '套用修改', 'input[type=number]')
   await click('取消')
+  // Closing the form keeps this card on screen: its 確認入帳 button stays in view.
+  await until('confirm button of the edited card in view', () => evaluate(() => {
+    const button = document.querySelector('[data-confirm]')
+    if (!button) return false
+    const box = button.getBoundingClientRect()
+    return box.top >= 0 && box.bottom <= innerHeight
+  }))
   await click('略過')
   await screen('/review', '沒有待確認的記錄。')
 
