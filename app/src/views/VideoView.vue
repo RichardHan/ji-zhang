@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { registerPlugin } from '@capacitor/core'
 import { parseText } from '../ai'
 import { useApp } from '../composables/useApp'
 import { missingDraftFields } from '../review'
 import { videoDrafts, transcribeVideoAudio } from '../video'
+import { bookkeepingSpeech, canUseBookkeepingSpeech } from '../speech'
+import { parseQuickEntry } from '../quickParse'
+import { todayISO } from '../dates'
 import type { DraftTransaction } from '../types'
 
 const plugin = registerPlugin<{
@@ -13,7 +16,12 @@ const plugin = registerPlugin<{
 }>('VideoReceipt')
 const { state, reviewBook, reviewBusy, stageDrafts, aiSettings } = useApp()
 const router = useRouter()
-const useAudio = ref(false)
+// 口述金額: 'say' asks for one sentence with the phone's own speech input after the clip is read
+// (free); 'clip' sends the clip's sound to OpenRouter (paid, tiny), offered only when OpenRouter
+// is the chosen AI source with a key.
+type AudioMode = 'none' | 'say' | 'clip'
+const canUseClipAudio = computed(() => state.aiProvider === 'openrouter' && Boolean(state.openRouterKey))
+const audioMode = ref<AudioMode>(canUseBookkeepingSpeech ? 'say' : 'none')
 const status = ref('')
 const notice = ref('')
 const transcript = ref('')
@@ -38,7 +46,7 @@ async function select(camera: boolean) {
   const request = new AbortController()
   controller = request
   sourceBook = reviewBook.value
-  const audio = state.aiProvider !== 'nano' && state.aiProvider !== 'local' && useAudio.value && Boolean(state.openRouterKey)
+  const audio = audioMode.value === 'clip' && canUseClipAudio.value
   status.value = '正在讀取影片畫面…'
   try {
     const clip = await plugin.select({ camera, audio })
@@ -57,10 +65,23 @@ async function select(camera: boolean) {
           spoken = result.transactions
           notice.value = result.notice ?? ''
         }
-        else notice.value = '沒有辨識到口述內容。'
-      } catch {
+        else notice.value = '影片裡沒聽到口述內容。'
+      } catch (error) {
         if (request.signal.aborted) return
-        notice.value = '無法解析音軌，可繼續核對畫面。'
+        notice.value = error instanceof Error && error.message.startsWith('沒讀到') ? error.message : '沒讀到影片裡的聲音，可以繼續核對畫面。'
+      }
+    } else if (audioMode.value === 'say' && canUseBookkeepingSpeech) {
+      status.value = '說一句商家和金額，例如「全聯 380」'
+      try {
+        const { text } = await bookkeepingSpeech.recognize({})
+        if (request.signal.aborted) return
+        const said = text?.trim() ?? ''
+        transcript.value = said
+        if (said) spoken = parseQuickEntry(said, todayISO(), state.transactions).drafts
+        if (said && !spoken.length) notice.value = '沒聽到金額，請在待確認清單補上。'
+      } catch (error) {
+        if (request.signal.aborted) return
+        notice.value = error instanceof Error ? error.message : '無法使用語音輸入。'
       }
     }
     if (!request.signal.aborted) drafts.value = videoDrafts(frames, spoken)
@@ -88,10 +109,14 @@ async function stage() {
 <template>
   <div class="page stack">
     <h1 class="page-title">影片記帳</h1>
-    <p class="page-sub">錄製或選取 60 秒以內的短片。請讓收據的商家、日期與實付金額清楚入鏡。</p>
+    <p class="page-sub">錄或選 60 秒內的短片，讓收據的店名、日期、金額清楚入鏡。</p>
     <div v-if="!drafts.length && !status" class="card stack">
-      <label><input v-model="useAudio" type="checkbox" :disabled="!state.openRouterKey || state.aiProvider === 'local' || state.aiProvider === 'nano'"> 同時辨識口述金額</label>
-      <p class="muted small">畫面在裝置上辨識。勾選後會將 AAC 音軌及轉錄文字傳至 OpenRouter，可能產生費用。<router-link v-if="!state.openRouterKey" to="/settings">設定 API 金鑰</router-link></p>
+      <strong>口述金額</strong>
+      <div class="chip-row" role="radiogroup" aria-label="口述金額">
+        <button v-if="canUseBookkeepingSpeech" type="button" role="radio" class="chip" :class="{ on: audioMode === 'say' }" :aria-checked="audioMode === 'say'" @click="audioMode = 'say'">錄完說一句（免費）</button>
+        <button v-if="canUseClipAudio" type="button" role="radio" class="chip" :class="{ on: audioMode === 'clip' }" :aria-checked="audioMode === 'clip'" @click="audioMode = 'clip'">讀影片裡的聲音（要一點費用）</button>
+        <button type="button" role="radio" class="chip" :class="{ on: audioMode === 'none' }" :aria-checked="audioMode === 'none'" @click="audioMode = 'none'">不用</button>
+      </div>
       <button class="btn accent" @click="select(true)">錄製短片</button>
       <button class="btn ghost" @click="select(false)">選取短片</button>
     </div>
@@ -99,7 +124,7 @@ async function stage() {
     <p v-if="notice" class="banner warn" role="alert">{{ notice }}</p>
     <template v-if="drafts.length">
       <h2>候選交易（{{ drafts.length }} 筆）</h2>
-      <details v-if="transcript"><summary>查看口述轉錄</summary><p>{{ transcript }}</p></details>
+      <details v-if="transcript"><summary>查看口述內容</summary><p>{{ transcript }}</p></details>
       <div v-for="(draft, i) in drafts" :key="i" class="card stack">
         <strong>{{ draft.note || '商家待補' }}</strong>
         <span>{{ draft.date || '日期待補' }} · {{ draft.amount ? 'TWD ' + draft.amount : '金額待補' }}</span>

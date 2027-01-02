@@ -133,9 +133,9 @@ public final class VideoReceiptPlugin extends Plugin {
             try {
                 String data = audioTrack(uri);
                 if (data != null) response.put("audio", data);
-                else response.put("audioNotice", "短片沒有可讀取的 AAC 音軌，請核對畫面結果。");
+                else response.put("audioNotice", "這段短片讀不到聲音，請核對畫面結果。");
             } catch (IOException | RuntimeException e) {
-                response.put("audioNotice", "無法讀取音軌，請核對畫面結果。");
+                response.put("audioNotice", "讀不到這段短片的聲音，請核對畫面結果。");
             }
         }
         return response;
