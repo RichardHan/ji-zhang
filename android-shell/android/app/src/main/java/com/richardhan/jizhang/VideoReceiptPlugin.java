@@ -3,15 +3,10 @@ package com.richardhan.jizhang;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
-import android.media.MediaCodec;
-import android.media.MediaExtractor;
-import android.media.MediaFormat;
 import android.media.MediaMetadataRetriever;
-import android.media.MediaMuxer;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
-import android.util.Base64;
 import androidx.activity.result.ActivityResult;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSArray;
@@ -26,11 +21,8 @@ import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions;
-import java.io.DataInputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
-import java.nio.ByteBuffer;
 
 @CapacitorPlugin(name = "VideoReceipt")
 public final class VideoReceiptPlugin extends Plugin {
@@ -91,7 +83,7 @@ public final class VideoReceiptPlugin extends Plugin {
             try {
                 if (uri == null || (!captured && (!"content".equals(uri.getScheme())
                         || (getContext().getPackageName() + ".fileprovider").equals(uri.getAuthority())))) throw new IOException();
-                JSObject response = readVideo(uri, call.getBoolean("audio", false));
+                JSObject response = readVideo(uri);
                 call.resolve(response);
             } catch (IllegalArgumentException e) {
                 call.reject("請選取可播放、長度在 60 秒以內的短片。");
@@ -104,7 +96,7 @@ public final class VideoReceiptPlugin extends Plugin {
         });
     }
 
-    private JSObject readVideo(Uri uri, boolean audio) throws Exception {
+    private JSObject readVideo(Uri uri) throws Exception {
         MediaMetadataRetriever media = new MediaMetadataRetriever();
         JSArray frames = new JSArray();
         try (TextRecognizer recognizer = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build())) {
@@ -129,63 +121,6 @@ public final class VideoReceiptPlugin extends Plugin {
             media.release();
         }
         JSObject response = new JSObject().put("frames", frames);
-        if (audio) {
-            try {
-                String data = audioTrack(uri);
-                if (data != null) response.put("audio", data);
-                else response.put("audioNotice", "這段短片讀不到聲音，請核對畫面結果。");
-            } catch (IOException | RuntimeException e) {
-                response.put("audioNotice", "讀不到這段短片的聲音，請核對畫面結果。");
-            }
-        }
         return response;
-    }
-
-    // Remux just the AAC samples. Nothing from the video track leaves this device.
-    private String audioTrack(Uri uri) throws IOException {
-        MediaExtractor extractor = new MediaExtractor();
-        File temp = File.createTempFile("receipt-audio-", ".m4a", getContext().getCacheDir());
-        try {
-            extractor.setDataSource(getContext(), uri, null);
-            for (int i = 0; i < extractor.getTrackCount(); i++) {
-                MediaFormat format = extractor.getTrackFormat(i);
-                if (!MediaFormat.MIMETYPE_AUDIO_AAC.equals(format.getString(MediaFormat.KEY_MIME))) continue;
-                extractor.selectTrack(i);
-                MediaMuxer muxer = new MediaMuxer(temp.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
-                try {
-                    int track = muxer.addTrack(format);
-                    muxer.start();
-                    ByteBuffer sample = ByteBuffer.allocateDirect(128 * 1024);
-                    MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-                    int total = 0;
-                    // AAC encoder priming can put the first packet before time zero.
-                    // Track index, unlike presentation time, distinguishes end of input.
-                    long startTime = extractor.getSampleTime();
-                    while (extractor.getSampleTrackIndex() == i) {
-                        sample.clear();
-                        int size = extractor.readSampleData(sample, 0);
-                        if (size < 0) break;
-                        total += size;
-                        if (size > sample.capacity() || total > 4 * 1024 * 1024) throw new IOException();
-                        info.set(0, size, extractor.getSampleTime() - startTime, MediaCodec.BUFFER_FLAG_KEY_FRAME);
-                        muxer.writeSampleData(track, sample, info);
-                        extractor.advance();
-                    }
-                    muxer.stop();
-                    if (total == 0) throw new IOException();
-                } finally {
-                    muxer.release();
-                }
-                byte[] bytes = new byte[(int) temp.length()];
-                try (DataInputStream in = new DataInputStream(new FileInputStream(temp))) {
-                    in.readFully(bytes);
-                }
-                return Base64.encodeToString(bytes, Base64.NO_WRAP);
-            }
-            return null;
-        } finally {
-            extractor.release();
-            temp.delete();
-        }
     }
 }

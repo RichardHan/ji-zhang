@@ -1,26 +1,23 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { registerPlugin } from '@capacitor/core'
-import { parseText } from '../ai'
 import { useApp } from '../composables/useApp'
 import { missingDraftFields } from '../review'
-import { videoDrafts, transcribeVideoAudio } from '../video'
+import { videoDrafts } from '../video'
 import { bookkeepingSpeech, canUseBookkeepingSpeech } from '../speech'
 import { parseQuickEntry } from '../quickParse'
 import { todayISO } from '../dates'
 import type { DraftTransaction } from '../types'
 
 const plugin = registerPlugin<{
-  select(options: { camera: boolean; audio: boolean }): Promise<{ frames: string[]; audio?: string; audioNotice?: string } | undefined>
+  select(options: { camera: boolean }): Promise<{ frames: string[] } | undefined>
 }>('VideoReceipt')
-const { state, reviewBook, reviewBusy, stageDrafts, aiSettings } = useApp()
+const { state, reviewBook, reviewBusy, stageDrafts } = useApp()
 const router = useRouter()
-// 口述金額: 'say' asks for one sentence with the phone's own speech input after the clip is read
-// (free); 'clip' sends the clip's sound to OpenRouter (paid, tiny), offered only when OpenRouter
-// is the chosen AI source with a key.
-type AudioMode = 'none' | 'say' | 'clip'
-const canUseClipAudio = computed(() => state.aiProvider === 'openrouter' && Boolean(state.openRouterKey))
+// 口述金額: after the frames are read, one sentence with the phone's own speech input, parsed on
+// the phone (free). Everything on this screen stays on the phone and costs nothing.
+type AudioMode = 'none' | 'say'
 const audioMode = ref<AudioMode>(canUseBookkeepingSpeech ? 'say' : 'none')
 const status = ref('')
 const notice = ref('')
@@ -46,31 +43,13 @@ async function select(camera: boolean) {
   const request = new AbortController()
   controller = request
   sourceBook = reviewBook.value
-  const audio = audioMode.value === 'clip' && canUseClipAudio.value
   status.value = '正在讀取影片畫面…'
   try {
-    const clip = await plugin.select({ camera, audio })
+    const clip = await plugin.select({ camera })
     if (!clip?.frames || request.signal.aborted) return
     const frames = clip.frames
     let spoken: DraftTransaction[] = []
-    notice.value = clip.audioNotice ?? ''
-    if (audio && clip.audio) {
-      status.value = '正在轉錄與解析音軌…'
-      try {
-        const text = await transcribeVideoAudio(state.openRouterKey, clip.audio, request.signal)
-        if (request.signal.aborted) return
-        transcript.value = text
-        if (text) {
-          const result = await parseText(aiSettings(), text)
-          spoken = result.transactions
-          notice.value = result.notice ?? ''
-        }
-        else notice.value = '影片裡沒聽到口述內容。'
-      } catch (error) {
-        if (request.signal.aborted) return
-        notice.value = error instanceof Error && error.message.startsWith('沒讀到') ? error.message : '沒讀到影片裡的聲音，可以繼續核對畫面。'
-      }
-    } else if (audioMode.value === 'say' && canUseBookkeepingSpeech) {
+    if (audioMode.value === 'say' && canUseBookkeepingSpeech) {
       status.value = '說一句商家和金額，例如「全聯 380」'
       try {
         const { text } = await bookkeepingSpeech.recognize({})
@@ -114,7 +93,6 @@ async function stage() {
       <strong>口述金額</strong>
       <div class="chip-row" role="radiogroup" aria-label="口述金額">
         <button v-if="canUseBookkeepingSpeech" type="button" role="radio" class="chip" :class="{ on: audioMode === 'say' }" :aria-checked="audioMode === 'say'" @click="audioMode = 'say'">錄完說一句（免費）</button>
-        <button v-if="canUseClipAudio" type="button" role="radio" class="chip" :class="{ on: audioMode === 'clip' }" :aria-checked="audioMode === 'clip'" @click="audioMode = 'clip'">讀影片裡的聲音（要一點費用）</button>
         <button type="button" role="radio" class="chip" :class="{ on: audioMode === 'none' }" :aria-checked="audioMode === 'none'" @click="audioMode = 'none'">不用</button>
       </div>
       <button class="btn accent" @click="select(true)">錄製短片</button>
