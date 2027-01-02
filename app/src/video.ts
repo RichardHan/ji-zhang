@@ -75,13 +75,24 @@ export function videoDrafts(frames: string[], spoken: DraftTransaction[] = []): 
   return drafts.length ? drafts : [receiptDraft('')]
 }
 
+/** Cheapest speech-to-text on OpenRouter; none there is free. whisper-1 is the fallback if it is gone. */
+export const VIDEO_STT_MODELS = ['openai/whisper-large-v3-turbo', 'openai/whisper-1'] as const
+
 export async function transcribeVideoAudio(key: string, audio: string, signal: AbortSignal): Promise<string> {
-  const response = await fetch('https://openrouter.ai/api/v1/audio/transcriptions', {
-    method: 'POST', signal,
-    headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: 'openai/whisper-1', language: 'zh', input_audio: { format: 'm4a', data: audio } }),
-  })
-  if (!response.ok) throw new Error('音軌轉錄失敗（' + response.status + '），可繼續核對畫面。')
-  const { text } = await response.json()
-  return typeof text === 'string' ? text.trim() : ''
+  let status = 0
+  for (const model of VIDEO_STT_MODELS) {
+    const response = await fetch('https://openrouter.ai/api/v1/audio/transcriptions', {
+      method: 'POST', signal,
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, language: 'zh', input_audio: { format: 'm4a', data: audio } }),
+    })
+    if (response.ok) {
+      const { text } = await response.json()
+      return typeof text === 'string' ? text.trim() : ''
+    }
+    status = response.status
+    // Only a missing or renamed model moves on to the next one.
+    if (status !== 400 && status !== 404) break
+  }
+  throw new Error('沒讀到影片裡的聲音（' + status + '），可以繼續核對畫面。')
 }
