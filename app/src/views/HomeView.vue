@@ -413,9 +413,7 @@ const recent = () => state.transactions.slice(0, 5)
       >
         {{ parsing ? '解析中…' : '解析並預覽' }}
       </button>
-      <p v-if="!canParse() && !quick && prompt.trim()" class="muted small" style="margin: 0">
-        AI 還沒設定好。「午餐 120」這種照樣能記，其他的可以用手動記一筆。
-      </p>
+      <p v-if="!canParse()" class="muted small" style="margin: 0">AI 還沒設定好，「午餐 120」這種照樣能記。</p>
       <button class="btn ghost block" @click="router.push('/add')">改用手動記一筆</button>
     </div>
 

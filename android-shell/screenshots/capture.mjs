@@ -416,7 +416,7 @@ try {
   await shot('02-choose-sheet', '已登入，選擇試算表', '/setup', '範例使用者')
   await fill('input[placeholder^="https://docs.google.com"]', 'fabricated-gallery-ledger-001')
   await click('使用這張表')
-  await shot('03-home-without-key', '記一筆，尚未設定 AI', '/', '目前選擇的 AI 來源尚未就緒')
+  await shot('03-home-without-key', '記一筆，尚未設定 AI', '/', 'AI 還沒設定好')
 
   await go('/settings')
   await shot('04-settings', '帳號、試算表及 AI 設定', '/settings', '範例使用者')
