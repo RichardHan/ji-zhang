@@ -14,6 +14,7 @@ import { receiptDraft } from '../receipt'
 import { spokenDetail } from '../quickParse'
 import { applySupplement, type FoundDetail } from '../supplement'
 import { hasAnyLocalReady, parseImage } from '../ai'
+import { photoAiSettings } from '../photoRead'
 
 const duplicateLabels: Record<string, string> = {
   booked: '疑似重複：明細有相同日期、金額和備註',
@@ -175,7 +176,8 @@ onBeforeUnmount(() => {
 
 // 語音補充 / 拍照補充: say a sentence or take a photo for the card you are looking at; what it
 // names fills the note (and category, payment method) of that card. The amount from the bank
-// stays. Photos are read only on the phone: the OCR rules, plus an on-device model if ready.
+// stays. Photos are read on the phone (OCR rules, plus an on-device model if ready); only an
+// explicit OpenRouter choice in Settings sends them to the cloud (photoRead.ts).
 const helping = ref('')
 const helpKind = ref<'voice' | 'photo' | ''>('')
 const helpResults = reactive(new Map<string, { filled: string[]; heard?: string; notice?: string; error?: string }>())
@@ -241,11 +243,11 @@ async function readPhoto(preview: string, text: string, draft: DraftTransaction)
     amount: ocr.amount || undefined,
     date: ocr.date || undefined,
   }
-  if (!localReady.value || state.aiProvider === 'openrouter') return found
+  const settings = photoAiSettings(aiSettings(), localReady.value)
+  if (!settings) return found
   try {
     const known = [draft.type, draft.amount ? `${draft.amount} 元` : '', draft.date ? `日期 ${draft.date}` : ''].filter(Boolean).join('，')
     const hint = `這筆交易已知：${known}。請讀出店名和買了什麼，簡短寫在 note。`
-    const settings = { ...aiSettings(), aiProvider: state.aiProvider === 'nano' ? 'nano' as const : 'local' as const }
     const tx = (await parseImage(settings, preview, hint)).transactions[0]
     if (!tx) return found
     return {
@@ -467,7 +469,7 @@ function stopRetry(id: string) {
     </template>
       </template>
     </TransitionGroup>
-    <router-link to="/">返回記帳</router-link>
+    <router-link class="btn ghost block" to="/">返回記帳</router-link>
   </div>
 </template>
 

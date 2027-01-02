@@ -360,6 +360,9 @@ async function onDownloadNano() {
       <p class="muted small">
         「自動」會照你排的順序嘗試。手動選來源時不受排序影響。
       </p>
+      <p class="muted small">
+        語音轉文字用手機的語音服務，可能經過網路。收據原圖只存在手機上。照片在手機上讀，只有 AI 來源選 OpenRouter 時才會送到雲端。
+      </p>
       <div class="seg source-options">
         <button type="button" :class="{ active: providerInput === 'auto' }" @click="providerInput = 'auto'">自動</button>
         <button type="button" :class="{ active: providerInput === 'openrouter' }" @click="providerInput = 'openrouter'">OpenRouter</button>

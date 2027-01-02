@@ -121,6 +121,6 @@ async function stage() {
       <TransactionForm v-model="candidate.draft" submit-label="加入待確認清單" :disabled="state.loading || reviewBusy || !!duplicate"
         @submit="stage" @cancel="candidate = undefined; error = ''" />
     </div>
-    <router-link to="/review">查看待確認清單</router-link>
+    <router-link class="btn ghost block" to="/review">查看待確認清單</router-link>
   </div>
 </template>

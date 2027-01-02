@@ -5,14 +5,16 @@ import { hasAnyLocalReady, parseText, parseImage } from '../ai'
 import { useApp } from '../composables/useApp'
 import { formatDateLabel, formatTWD, todayISO } from '../dates'
 import { bookkeepingSpeech, canUseBookkeepingSpeech } from '../speech'
-import ReceiptPhotoInput from '../components/ReceiptPhotoInput.vue'
 import { Capacitor } from '@capacitor/core'
+import { nativeReceipts, receiptPlugin } from '../receiptInput'
+import { receiptDraft } from '../receipt'
+import { mergePhotoDrafts, photoAiSettings } from '../photoRead'
 import { storage } from '../storage'
 import { pendingQuick, takeQuick } from '../quickEntry'
 import { parseQuickEntry } from '../quickParse'
-import { similarTransactionKey } from '../review'
+import { similarTransactionKey, validReviewAmount } from '../review'
 
-const { state, reviewBook, reviewBusy, reviewTransactions, pendingBatches, stageDrafts, confirmPendingBatch, aiSettings } = useApp()
+const { state, reviewBook, reviewBusy, reviewTransactions, pendingBatches, stageDrafts, confirmPendingBatch, aiSettings, receiptPreviews } = useApp()
 const router = useRouter()
 const prompt = ref('')
 const parsing = ref(false)
@@ -277,58 +279,115 @@ async function parse() {
   }
 }
 
+// 拍照 / 相簿 (Android): the photo is read on the phone, kept as the record's original, and the
+// record goes to 待確認. An on-device model fills what the text reading missed; the cloud is used
+// only when OpenRouter is the chosen AI source (photoRead.ts).
+const photoBusy = ref(false)
+const photoNotice = ref('')
+
+async function takePhoto(camera: boolean, quickAction = false) {
+  const book = reviewBook.value
+  if (!nativeReceipts || !book || photoBusy.value || reviewBusy.value || state.loading || parsing.value) return
+  photoBusy.value = true
+  photoNotice.value = ''
+  parseError.value = ''
+  try {
+    const photo = await receiptPlugin.select({ camera })
+    if (!mounted || book !== reviewBook.value) return
+    if (!photo?.preview) {
+      if (quickAction) photoNotice.value = '沒有拍到照片，可以再按「拍照」。'
+      return
+    }
+    const text = photo.text ?? ''
+    let drafts = [receiptDraft(text)]
+    let modelUsed: string | undefined
+    const ai = photoAiSettings(aiSettings(), localReady.value)
+    if (ai && (!drafts[0].note || !validReviewAmount(drafts[0].amount))) {
+      try {
+        const result = await parseImage(ai, photo.preview, prompt.value)
+        if (result.transactions.length) {
+          drafts = mergePhotoDrafts(text, result.transactions)
+          modelUsed = providerLabel(result.provider) + ' · ' + result.modelUsed
+        }
+      } catch {
+        // Keep what the phone read; the fields stay editable in 待確認.
+      }
+    }
+    if (!mounted || book !== reviewBook.value) return
+    const id = await stageDrafts(drafts, { kind: 'photo', receipt: photo.original, modelUsed }, book)
+    if (!id || book !== reviewBook.value) return
+    receiptPreviews.set(id, photo.preview)
+    if (mounted && router.currentRoute.value.name === 'home') await router.push({ name: 'review' })
+  } catch (err) {
+    parseError.value = err instanceof Error ? err.message : '無法讀取照片。'
+  } finally {
+    photoBusy.value = false
+  }
+}
+
+// 拍照記帳 from the home-screen widget, App Shortcut or jizhang://add/photo: the camera starts
+// here, in the foreground, with the same flow as the 「拍照」 button.
+watch(
+  () => [pendingQuick.value, reviewBook.value, reviewBusy.value, state.loading, photoBusy.value] as const,
+  () => {
+    if (!nativeReceipts || !reviewBook.value || reviewBusy.value || state.loading || photoBusy.value) return
+    if (!takeQuick('photo')) return
+    void takePhoto(true, true)
+  },
+  { immediate: true },
+)
+
 const recent = () => state.transactions.slice(0, 5)
 </script>
 
 <template>
   <div class="page">
-    <h1 class="page-title ledger-title">記一筆</h1>
-    <p class="page-sub">說或打一句話，例如「午餐 120 信用卡」或「計程車 250 昨天」。抓得到金額就能直接確認入帳，不用等 AI。</p>
-
-    <div v-if="!canParse()" class="banner warn">
-      目前選擇的 AI 來源尚未就緒。「午餐 120」這種一句話不用 AI 也能記；其他可以先用手動記帳，或到
-      <router-link to="/settings">設定</router-link>
-      下載本機模型或貼上金鑰（預設會自動選免費模型）。
+    <div class="row space title-row">
+      <h1 class="page-title ledger-title">記一筆</h1>
+      <router-link v-if="pendingCount" class="btn ghost pending-btn" to="/review">待確認 {{ pendingCount }} 筆</router-link>
     </div>
+
     <div v-if="parseError" class="banner error">{{ parseError }}</div>
     <div v-if="quickNotice" class="banner ok" role="status">{{ quickNotice }}</div>
     <div v-if="quickDone" class="banner ok" role="status">{{ quickDone }}</div>
-    <p><router-link to="/review">待確認清單（{{ pendingCount }} 筆）</router-link></p>
 
     <div class="card stack ai-box">
-      <div class="field">
-        <label for="ai-transaction-input">一句話記帳（TWD）</label>
-        <textarea
-          id="ai-transaction-input"
-          v-model="prompt"
-          placeholder="午餐 120 信用卡"
-          :disabled="speechBusy || parsing"
-          @beforeinput="rememberPromptSelection"
-          @compositionstart="rememberPromptSelection"
-          @input="finishPromptEdit"
-          @compositionend="finishPromptEdit"
-          @keydown.ctrl.enter.prevent="parse"
-        />
-      </div>
+      <textarea
+        id="ai-transaction-input"
+        v-model="prompt"
+        aria-label="一句話記帳（TWD）"
+        placeholder="午餐 120 信用卡"
+        :disabled="speechBusy || parsing"
+        @beforeinput="rememberPromptSelection"
+        @compositionstart="rememberPromptSelection"
+        @input="finishPromptEdit"
+        @compositionend="finishPromptEdit"
+        @keydown.ctrl.enter.prevent="parse"
+      />
       <input ref="photoInput" class="sr-only" type="file" accept="image/*" @change="onPickPhoto" />
-      <div class="row">
-        <button type="button" class="btn ghost grow" :disabled="parsing || speechBusy || photoReading" @click="photoInput?.click()">選取收據照片</button>
-        <button v-if="photoDataUrl" type="button" class="btn ghost" :disabled="parsing" @click="clearPhoto">清除照片</button>
-      </div>
-      <p v-if="photoName" class="muted small">已選：{{ photoName }}</p>
-      <img v-if="photoDataUrl" class="receipt-thumb" :src="photoDataUrl" alt="收據預覽" />
-      <template v-if="canUseBookkeepingSpeech">
-        <p id="speech-privacy" class="muted small" style="margin: 0">
-          Android 的語音辨識服務可能會透過網路處理音訊；記帳 App 只接收轉成的文字。
-        </p>
-        <button type="button" class="btn ghost block" aria-describedby="speech-privacy" :disabled="speechBusy || parsing" @click="dictate">
-          {{ listening ? '語音辨識中…' : '使用語音輸入' }}
+      <div class="row entry-tools">
+        <button v-if="canUseBookkeepingSpeech" type="button" class="btn ghost" aria-label="使用語音輸入" :disabled="speechBusy || parsing || photoBusy" @click="dictate">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z" /></svg>
+          {{ listening ? '聽取中' : '語音' }}
         </button>
-        <p v-if="speechStatus" class="muted small" role="status" style="margin: 0">{{ speechStatus }}</p>
-        <p v-if="speechError" class="banner error" role="alert" style="margin: 0">{{ speechError }}</p>
-      </template>
+        <button type="button" class="btn ghost" aria-label="拍收據" :disabled="parsing || speechBusy || photoReading || photoBusy || reviewBusy || state.loading" @click="nativeReceipts ? takePhoto(true) : photoInput?.click()">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3 7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9Zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" /></svg>
+          拍照
+        </button>
+        <button v-if="nativeReceipts" type="button" class="btn ghost" aria-label="從相簿選收據" :disabled="parsing || speechBusy || photoBusy || reviewBusy || state.loading" @click="takePhoto(false)">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2ZM8.5 13.5l2.5 3 3.5-4.5 4.5 6H5l3.5-4.5Z" /></svg>
+          相簿
+        </button>
+      </div>
+      <p v-if="photoBusy" class="muted small" role="status" style="margin: 0">正在讀取照片…</p>
+      <p v-if="photoNotice" class="banner warn" role="status" style="margin: 0">{{ photoNotice }}</p>
+      <div v-if="photoDataUrl" class="row space">
+        <img class="receipt-thumb" :src="photoDataUrl" alt="收據預覽" />
+        <button type="button" class="btn ghost" :disabled="parsing" @click="clearPhoto">清除照片</button>
+      </div>
+      <p v-if="speechStatus" class="muted small" role="status" style="margin: 0">{{ speechStatus }}</p>
+      <p v-if="speechError" class="banner error" role="alert" style="margin: 0">{{ speechError }}</p>
       <div v-if="quick" class="quick-preview stack" aria-live="polite">
-        <div class="muted small">直接記這幾筆（在手機上解析，不經 AI）</div>
         <div v-for="(d, i) in quick.drafts" :key="i" class="tx-item">
           <div>
             <div>{{ d.note || d.category }}</div>
@@ -346,14 +405,20 @@ const recent = () => state.transactions.slice(0, 5)
         </button>
         <button type="button" class="btn ghost block" :disabled="quickDisabled" @click="quickConfirm(true)">先放待確認，改一下再記</button>
       </div>
-      <p class="muted small" style="margin: 0">{{ (state.aiProvider === 'local' || state.aiProvider === 'nano') ? '文字與所選照片只在裝置上解析。' : state.aiProvider === 'auto' ? '按設定的優先順序嘗試；若輪到 OpenRouter，會將文字與所選照片送至雲端，只使用免費模型。' : '按下解析會將文字與所選照片送至 OpenRouter。' }}</p>
-      <button class="btn block" :class="quick && !quick.leftovers.length ? 'ghost' : 'accent'" :disabled="photoReading || speechBusy || parsing || quickBusy || reviewBusy || state.loading || (!prompt.trim() && !photoDataUrl) || !canParse()" @click="parse">
+      <button
+        class="btn block"
+        :class="quick && !quick.leftovers.length ? 'ghost' : 'accent'"
+        :disabled="photoReading || speechBusy || parsing || quickBusy || reviewBusy || state.loading || (!prompt.trim() && !photoDataUrl) || !canParse()"
+        @click="parse"
+      >
         {{ parsing ? '解析中…' : '解析並預覽' }}
       </button>
+      <p v-if="!canParse() && !quick && prompt.trim()" class="muted small" style="margin: 0">
+        AI 還沒設定好。「午餐 120」這種照樣能記，其他的可以用手動記一筆。
+      </p>
       <button class="btn ghost block" @click="router.push('/add')">改用手動記一筆</button>
     </div>
 
-    <ReceiptPhotoInput />
     <router-link v-if="Capacitor.isPluginAvailable('StayLocation')" class="btn ghost block" style="margin-top: 12px" to="/location">停留記帳建議</router-link>
     <router-link v-if="Capacitor.isPluginAvailable('MealReminder')" class="btn ghost block" style="margin-top: 12px" to="/meal">漏記餐費提醒</router-link>
     <router-link v-if="Capacitor.isPluginAvailable('VideoReceipt')" class="btn ghost block" style="margin-top: 12px" to="/video">影片記帳</router-link>
@@ -363,7 +428,7 @@ const recent = () => state.transactions.slice(0, 5)
     <div style="margin-top: 24px">
       <div class="row space">
         <h2 style="margin: 0; font-size: 1.05rem">最近記錄</h2>
-        <router-link to="/list" class="small">查看全部</router-link>
+        <router-link to="/list" class="chip">查看全部</router-link>
       </div>
       <div v-if="!state.transactions.length" class="muted small" style="margin-top: 12px">還沒有記錄。</div>
       <div v-else class="card" style="padding: 4px 16px; margin-top: 10px">
@@ -380,3 +445,12 @@ const recent = () => state.transactions.slice(0, 5)
     </div>
   </div>
 </template>
+
+<style scoped>
+.title-row { align-items: center; }
+.pending-btn { min-height: 40px; padding: 0 14px; }
+.chip { text-decoration: none; color: var(--ink); }
+.entry-tools { gap: 8px; }
+.entry-tools .btn { flex: 1 1 0; min-width: max-content; padding: 0 12px; gap: 4px; }
+.icon { width: 20px; height: 20px; fill: currentColor; flex: none; }
+</style>
