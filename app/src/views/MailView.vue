@@ -148,6 +148,6 @@ async function stage() {
         :disabled="busy || state.loading || reviewBusy" @submit="stage" @cancel="reset" />
       <button v-else class="btn ghost" :disabled="busy" @click="reset">讀取另一封郵件</button>
     </section>
-    <router-link to="/review">查看待確認清單</router-link>
+    <router-link class="btn ghost block" to="/review">查看待確認清單</router-link>
   </div>
 </template>

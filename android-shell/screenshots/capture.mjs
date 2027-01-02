@@ -416,7 +416,7 @@ try {
   await shot('02-choose-sheet', '已登入，選擇試算表', '/setup', '範例使用者')
   await fill('input[placeholder^="https://docs.google.com"]', 'fabricated-gallery-ledger-001')
   await click('使用這張表')
-  await shot('03-home-without-key', '記一筆，尚未設定 AI', '/', '目前選擇的 AI 來源尚未就緒')
+  await shot('03-home-without-key', '記一筆，尚未設定 AI', '/', 'AI 還沒設定好')
 
   await go('/settings')
   await shot('04-settings', '帳號、試算表及 AI 設定', '/settings', '範例使用者')
@@ -452,8 +452,8 @@ try {
   await screen('/review', '沒有待確認的記錄。')
 
   await go('/')
-  await shot('13-home-with-key', '記一筆，AI 已設定', '/', '一句話記帳（TWD）')
-  await click('使用語音輸入')
+  await shot('13-home-with-key', '記一筆，AI 已設定', '/', '改用手動記一筆')
+  await click('語音')
   await until('mock speech transcript', () => evaluate(() => document.querySelector('#ai-transaction-input')?.value === '午餐 180'))
   await shot('14-home-dictation', '語音輸入完成', '/', '已轉成文字', '#ai-transaction-input')
   await click('解析並預覽')
@@ -508,12 +508,12 @@ try {
   await shot('32-location-suggestions', '停留後的商家與停車建議', '/location', '範例麵店', 'h2')
 
   await go('/')
-  await click('選取照片')
+  await click('相簿')
   await shot('33-review-photo', '收據照片和交易核對', '/review', '核對收據照片', 'details summary')
   // Local first: the entry is booked on the phone at once. The fixture sheet refuses the write,
   // so the list shows it waiting to sync, with the records still on the phone.
   // 語音補充: the fixture transcript fills the note and category of the record on screen.
-  await click('語音補充')
+  await click('語音')
   await shot('33a-review-voice-detail', '待確認記錄，語音補上備註', '/review', '已補上', '.banner.ok')
   // 確認入帳 leaves a short 已入帳 line in the card's place, with 復原 for a few seconds.
   await click('確認入帳')
@@ -540,7 +540,7 @@ try {
   deepLink('voice')
   await until('quick-entry dictation transcript', () => evaluate(() =>
     document.querySelector('#ai-transaction-input')?.value === '午餐 180'))
-  await shot('38-quick-voice', '桌面捷徑，語音一句話記帳', '/', '直接記這幾筆', '.quick-preview')
+  await shot('38-quick-voice', '桌面捷徑，語音一句話記帳', '/', '先放待確認，改一下再記', '.quick-preview')
   await go('/review')
   const photoBatches = await evaluate(() => document.querySelectorAll('details').length)
   deepLink('photo')

@@ -218,6 +218,6 @@ function clear() {
       <button class="btn ghost block" :disabled="busy" @click="clear">清除</button>
     </section>
     <p v-else class="muted">目前沒有分享內容。在其他 App 按「分享」並選擇「拾帳」即可。</p>
-    <router-link to="/review">查看待確認清單</router-link>
+    <router-link class="btn ghost block" to="/review">查看待確認清單</router-link>
   </div>
 </template>
