@@ -627,7 +627,7 @@ try {
   adb('shell', 'cmd', 'notification', 'disallow_listener', app + '/' + app + '.NotificationCaptureService')
 
   assert.deepEqual(await evaluate(() => window.galleryFixture.violations), [])
-  assert.equal(captures.length, 49)
+  assert.equal(captures.length, 51)
 } finally {
   socket.close()
 }
