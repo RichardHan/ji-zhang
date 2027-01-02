@@ -300,3 +300,38 @@ export function parseQuickEntry(input: string, today: string, history: readonly 
   }
   return { drafts, leftovers }
 }
+
+/** Removes the amounts findAmounts sees (digits first; spoken numbers once no digit is left). */
+function dropAmounts(text: string): string {
+  let out = text
+  for (const hit of findAmounts(text).reverse()) out = `${out.slice(0, hit.index)} ${out.slice(hit.end)}`
+  return out
+}
+
+export interface SpokenDetail {
+  /** What was said, without amounts, dates and filler words. Empty when nothing useful was said. */
+  note: string
+  category?: string
+  account?: string
+}
+
+/**
+ * 「全聯 買菜跟衛生紙」 said about a record whose amount and date are already known (a push
+ * notification, a receipt): returns the words to add to its note, plus a category and payment
+ * method when the words name one. Amounts and dates in the sentence are dropped, never used,
+ * because the bank's numbers are more reliable than speech recognition.
+ */
+export function spokenDetail(input: string, type: TxType, history: readonly QuickHistoryItem[] = []): SpokenDetail {
+  let text = input.normalize('NFKC').replace(/[，、；;。！!？?\n]+/g, ' ')
+  text = text.replace(/\d{1,2}\s*[:：]\s*\d{2}/g, ' ')
+  text = takeDate(text, '2000-01-01').text
+  text = dropAmounts(dropAmounts(text.replace(/(?<!\d)711(?!\d)/g, '小七')))
+  const accountHit = firstMatch(text, ACCOUNT_WORDS)
+  if (accountHit) text = accountHit.text
+  const note = clean(text)
+  if (!note) return { note: '', account: accountHit?.value }
+  const known = history.find((h) => h.type === type && normalizedNote(h.note) === normalizedNote(note))
+  const category = known?.category
+    || (type === '收入' ? firstMatch(note, INCOME_WORDS)?.value : firstMatch(note, CATEGORY_WORDS)?.value)
+  return { note, category: category && category !== '其他' ? category : undefined, account: accountHit?.value ?? known?.account }
+}
